@@ -527,7 +527,7 @@ Si vous utilisiez auparavant le plugin autonome :
 
 - Modes **Détaillé** et **Compact**.
 - Affichage des puissances en **tuiles** ou en **jauges circulaires**.
-- Maximum configurable **indépendamment** pour les jauges de soutirage et d'injection.
+- Jauge de soutirage graduée d'après la **puissance souscrite**, avec les zones de dépassement toléré et de coupure possible ; maximum configurable **indépendamment** pour les jauges de soutirage et d'injection.
 - Graphique local des puissances (depuis l'ouverture de la carte), index tarifaires, mesures et diagnostics.
 - Éditeur graphique pour les entités, le mode et les options d'affichage.
 - Thèmes clair/sombre et actualisation ciblée pour limiter les sauts de défilement sur Safari iOS.
@@ -540,11 +540,17 @@ title: WiFiTIC — Électricité
 mode: detailed
 show_graph: true
 power_display: gauges
-power_gauge_max_import: 6000
 power_gauge_max_export: 6000
 ```
 
-Les configurations utilisant l'ancien maximum commun `power_gauge_max` restent compatibles. Les maxima séparés prennent le dessus lorsqu'ils sont renseignés.
+Sans maximum renseigné, la **jauge de soutirage** s'étend jusqu'à 150 % de la puissance souscrite (capteur « Puissance souscrite au contrat »). Un **repère** marque la puissance souscrite, suivi de deux zones :
+
+- **orange, de 100 à 130 %** : dépassement que le compteur tolère sans couper, la valeur passe en orange et la jauge indique par exemple « Dépassement : +5 % · toléré » ;
+- **rouge, au-delà de 130 %** : le compteur peut couper, d'autant plus vite que le dépassement est important ; la jauge indique « coupure possible ».
+
+La jauge affichant la puissance estimée (`VA × 0,95`), le repère est placé à 95 % de la puissance souscrite : il correspond au moment où la puissance apparente, que surveille le compteur, atteint l'abonnement. Si la puissance souscrite n'est pas connue (mode historique), le maximum reste de 6 000 W.
+
+Un maximum renseigné (`power_gauge_max_import`, ou l'ancien maximum commun `power_gauge_max`) remplace ce calcul. Dans l'éditeur, laisser le champ vide pour revenir au calcul automatique. La jauge d'injection garde un maximum de 6 000 W par défaut.
 
 Les captures sont affichées ci-dessus. Pour les anciennes versions uniquement, consulter le [dépôt historique WiFiTIC Card](https://github.com/AuroreVgn/wifiTIC_card).
 

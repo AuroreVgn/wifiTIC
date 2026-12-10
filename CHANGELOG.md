@@ -1,5 +1,9 @@
 # Historique des versions
 
+## Non publiée
+
+- Carte : la jauge de soutirage est graduée d'après la puissance souscrite (jusqu'à 150 %) au lieu d'un maximum fixe de 6 000 W, avec un repère, une zone de dépassement toléré jusqu'à 130 % et une zone de coupure possible au-delà.
+
 ## 0.0.6 — 2026-12-18
 
 - **Carte – index tarifaires** : les index sont désormais détectés quel que soit le contrat (Base, HP/HC, Tempo, Zen Flex…) et indépendamment du nom des entités. Chaque capteur d'index expose son numéro dans l'attribut `tariff_index`, utilisé par la carte pour retrouver le bon capteur.
