@@ -160,3 +160,39 @@ test('an explicit maximum keeps the old gauge, without tick or zones', () => {
   assert.doesNotMatch(tile, /gauge-tile import over/);
   assert.match(plain(tile), /Max\. 7 000 W/);
 });
+
+// ------------------------------------------------------- measured power
+
+const MEASURED = 'sensor.wifitic_puissance_soutiree_du_reseau_mesuree';
+const APPARENT = 'sensor.wifitic_puissance_apparente';
+const FACTOR = 'sensor.wifitic_facteur_de_puissance';
+
+function renderCard(values, config = {}) {
+  const states = Object.fromEntries(Object.entries(values).map(([id, v]) => [id, {state: String(v), attributes: {}}]));
+  const card = new Card();
+  card._hass = {states};
+  card.setConfig({show_graph: false, ...config});
+  return plain(card.shadowRoot.innerHTML);
+}
+
+test('the measured power is shown when available, its source once in the footer', () => {
+  const markup = renderCard({[ESTIMATED]: 1473, [MEASURED]: 1080, [APPARENT]: 1551, [FACTOR]: 0.7});
+  assert.match(markup, /class="value">1 080 W/);
+  assert.match(markup, /Soutirage en W mesuré par la progression de l’index d’énergie sur 2 minutes \(facteur de puissance : 0,7\)/);
+  assert.doesNotMatch(markup, /Coefficient/);
+});
+
+test('without the measured power, the estimate and its coefficient in the footer', () => {
+  const markup = renderCard({[ESTIMATED]: 1473, [APPARENT]: 1551});
+  assert.match(markup, /class="value">1 473 W/);
+  assert.match(markup, /calculé à partir des VA \(coefficient indicatif : 0,95\)/);
+  assert.doesNotMatch(markup, /Coefficient/);  // not repeated in the tiles
+});
+
+test('the needle and zones follow apparent power, whatever the W shown', () => {
+  // 7 000 W measured is well under 9 kVA, but 9 450 VA is 5 % over it.
+  const markup = renderCard({[ESTIMATED]: 8978, [MEASURED]: 7000, [APPARENT]: 9450, [SUBSCRIBED]: 9}, {power_display: 'gauges'});
+  assert.match(markup, /gauge-tile import over tolerated/);
+  assert.match(markup, /Dépassement : \+5 % · toléré/);
+  assert.match(markup, /class="gauge-number">7 000</);
+});

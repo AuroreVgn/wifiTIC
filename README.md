@@ -548,11 +548,13 @@ Sans maximum renseigné, la **jauge de soutirage** s'étend jusqu'à 150 % de la
 - **orange, de 100 à 130 %** : dépassement que le compteur tolère sans couper, la valeur passe en orange et la jauge indique par exemple « Dépassement : +5 % · toléré » ;
 - **rouge, au-delà de 130 %** : le compteur peut couper, d'autant plus vite que le dépassement est important ; la jauge indique « coupure possible ».
 
-La jauge affichant la puissance estimée (`VA × 0,95`), le repère est placé à 95 % de la puissance souscrite : il correspond au moment où la puissance apparente, que surveille le compteur, atteint l'abonnement. Si la puissance souscrite n'est pas connue (mode historique), le maximum reste de 6 000 W.
+L'aiguille et les zones suivent la **puissance apparente** rapportée à l'abonnement, ce que surveille le compteur, que la valeur affichée en W soit mesurée ou estimée. Si la puissance souscrite n'est pas connue (mode historique), le maximum reste de 6 000 W.
 
 Sur un compteur **triphasé**, chaque phase est limitée au tiers de l'abonnement. L'aiguille montre toujours la puissance totale, mais le dépassement est celui de la phase la plus chargée (capteur « Utilisation de la puissance souscrite ») : une phase surchargée est signalée, par exemple « Phase 3 : +17 % · toléré », même si le total reste sous l'abonnement.
 
 Trois **anneaux numérotés** à l'intérieur de la jauge montrent chaque phase sur la même échelle (chacune rapportée au tiers de l'abonnement) : le repère et les zones s'appliquent aussi à elles, et l'anneau d'une phase prend la couleur de sa zone.
+
+La carte affiche la **puissance soutirée mesurée** lorsque le capteur existe, et sinon la puissance estimée (`VA × 0,95`) ; le pied de la carte indique laquelle.
 
 Un maximum renseigné (`power_gauge_max_import`, ou l'ancien maximum commun `power_gauge_max`) remplace ce calcul. Dans l'éditeur, laisser le champ vide pour revenir au calcul automatique. La jauge d'injection garde un maximum de 6 000 W par défaut.
 

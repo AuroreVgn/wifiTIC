@@ -2,6 +2,7 @@
 
 ## Non publiée
 
+- Carte : affiche la puissance soutirée mesurée lorsqu'elle est disponible, et ne répète plus le coefficient 0,95 dans les tuiles : l'origine de la valeur est indiquée une fois, en pied de carte. L'aiguille de la jauge suit la puissance apparente rapportée à l'abonnement.
 - Carte : les jauges occupent toute la largeur de leur tuile, avec les textes en dessous, pour rester lisibles sur deux colonnes ; le texte orange est assombri pour rester lisible en thème clair.
 - Carte, compteurs triphasés : le dépassement signalé par la jauge de soutirage est celui de la phase la plus chargée, et un anneau numéroté par phase montre la charge de chacune.
 - Carte : la jauge de soutirage est graduée d'après la puissance souscrite (jusqu'à 150 %) au lieu d'un maximum fixe de 6 000 W, avec un repère, une zone de dépassement toléré jusqu'à 130 % et une zone de coupure possible au-delà.
