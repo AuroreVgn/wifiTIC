@@ -27,10 +27,10 @@ function loadCard() {
     console,
   });
   vm.runInContext(fs.readFileSync(CARD, 'utf8'), context);
-  return {context, Card: elements['wifitic-energy-card']};
+  return {context, Card: elements['wifitic-energy-card'], Editor: elements['wifitic-energy-card-editor']};
 }
 
-const {context, Card} = loadCard();
+const {context, Card, Editor} = loadCard();
 const gaugeScale = vm.runInContext('gaugeScale', context);
 
 const ESTIMATED = 'sensor.wifitic_puissance_soutiree_du_reseau_estimee';
@@ -233,4 +233,40 @@ test('tiles, three-phase: each phase against its third, overload from the worst'
 
 test('tiles: nothing new without a subscription', () => {
   assert.doesNotMatch(renderCard({[ESTIMATED]: 4000, [APPARENT]: 4210}), /class="usage-line"/);
+});
+
+// ---------------------------------------------------------- entity lookup
+
+test('lookup by name: the total wins over the per-phase sensors', () => {
+  // Entity IDs that are not the defaults (device renamed), so the card
+  // searches by name, with the per-phase sensors enabled.
+  const named = (id, name, state) => [id, {state, attributes: {friendly_name: name}}];
+  const states = Object.fromEntries([
+    named('sensor.wifitic_58efbc_puissance_apparente_soutiree', 'WiFiTIC 58efbc Puissance apparente soutirée', '1551'),
+    ...[1, 2, 3].map(n => named(`sensor.wifitic_58efbc_puissance_apparente_phase_${n}`, `WiFiTIC 58efbc Puissance apparente phase ${n}`, '500')),
+  ]);
+  const card = new Card();
+  card._hass = {states};
+  card.setConfig({});
+  assert.equal(card.entity('apparent_power'), 'sensor.wifitic_58efbc_puissance_apparente_soutiree');
+  assert.equal(plain(card.fmt('apparent_power', 'VA')), '1 551 VA');
+});
+
+test('lookup by name: the editor shows the same total as the card', () => {
+  const named = (id, name) => [id, {state: '500', attributes: {friendly_name: name}}];
+  const states = Object.fromEntries([
+    named('sensor.wifitic_58efbc_puissance_apparente_soutiree', 'WiFiTIC 58efbc Puissance apparente soutirée'),
+    ...[1, 2, 3].map(n => named(`sensor.wifitic_58efbc_puissance_apparente_phase_${n}`, `WiFiTIC 58efbc Puissance apparente phase ${n}`)),
+  ]);
+  const editor = new Editor();
+  editor._hass = {states};
+  assert.equal(editor.findDefaultEntity('apparent_power'), 'sensor.wifitic_58efbc_puissance_apparente_soutiree');
+});
+
+test('lookup by name: an alias still works when the full name is not found', () => {
+  const states = {'sensor.wifitic_apparente': {state: '700', attributes: {friendly_name: 'WiFiTIC Puissance apparente'}}};
+  const card = new Card();
+  card._hass = {states};
+  card.setConfig({});
+  assert.equal(card.entity('apparent_power'), 'sensor.wifitic_apparente');
 });
