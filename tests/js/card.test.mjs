@@ -35,11 +35,13 @@ const gaugeScale = vm.runInContext('gaugeScale', context);
 
 const ESTIMATED = 'sensor.wifitic_puissance_soutiree_du_reseau_estimee';
 const SUBSCRIBED = 'sensor.wifitic_puissance_souscrite_au_contrat';
+const USAGE = 'sensor.wifitic_utilisation_de_la_puissance_souscrite';
 
 /** Markup of the import gauge tile for the given states and card config. */
-function importGauge({watts, subscribedKva, config = {}}) {
+function importGauge({watts, subscribedKva, usage, phase, phases, config = {}}) {
   const states = {[ESTIMATED]: {state: String(watts), attributes: {}}};
   if (subscribedKva !== undefined) states[SUBSCRIBED] = {state: String(subscribedKva), attributes: {}};
+  if (usage !== undefined) states[USAGE] = {state: String(usage), attributes: {phase, phases_usage: phases}};
   const card = new Card();
   card._hass = {states};
   card.setConfig({power_display: 'gauges', show_graph: false, ...config});
@@ -73,7 +75,7 @@ test('without a subscription, or for export, 6000 W as before', () => {
   assert.deepEqual({...gaugeScale({subscribedKva: 9, kind: 'export'})}, {max: 6000, limit: null});
 });
 
-// ------------------------------------------------------------------ gauge
+// ----------------------------------------------------- single-phase gauge
 
 test('a tick marks the subscription, followed by the tolerated and cut zones', () => {
   const tile = importGauge({watts: 5000, subscribedKva: 9});
@@ -100,10 +102,59 @@ test('above 130 %, the gauge warns that the meter may cut', () => {
   assert.match(plain(tile), /Dépassement : \+40 % · coupure possible/);
 });
 
+// ------------------------------------------------------ three-phase gauge
+
+test('three-phase: the most loaded phase is shown against its third', () => {
+  const tile = importGauge({watts: 5000, subscribedKva: 9, usage: 60, phase: 3});
+  assert.doesNotMatch(tile, /gauge-tile import over/);
+  assert.match(plain(tile), /Souscrit : 9 kVA · 3 kVA par phase</);
+});
+
+test('three-phase: one overloaded phase warns while the total is low', () => {
+  // 4 000 W in total is well under the 9 kVA tick, but L3 is at 117 % of 3 kVA.
+  const tile = importGauge({watts: 4000, subscribedKva: 9, usage: 116.7, phase: 3});
+  assert.match(tile, /gauge-tile import over tolerated/);
+  assert.match(plain(tile), /Phase 3 : \+17 % · toléré/);
+});
+
+test('three-phase: a phase past 130 % may cut', () => {
+  const tile = importGauge({watts: 4500, subscribedKva: 9, usage: 140, phase: 1});
+  assert.match(tile, /gauge-tile import over cut/);
+  assert.match(plain(tile), /Phase 1 : \+40 % · coupure possible/);
+});
+
+test('three-phase: one ring per phase, coloured by its zone', () => {
+  const tile = importGauge({watts: 4000, subscribedKva: 9, usage: 116.7, phase: 3, phases: [13.5, 18.7, 116.7]});
+  for (const [n, usage, zone] of [[1, 13.5, 'normal'], [2, 18.7, 'normal'], [3, 116.7, 'tolerated']]) {
+    const ring = tile.match(new RegExp(`<g class="phase-${n}" data-usage="${usage}">.*?</g>`))?.[0];
+    assert.ok(ring, `ring ${n}`);
+    assert.match(ring, new RegExp(`phase-ring ${zone}-ring`));
+    assert.match(ring, new RegExp(`class="phase-number"[^>]*>${n}</text>`));
+  }
+  assert.match(tile, /class="phase-tick"/);
+  assert.match(tile, /gauge-number with-rings/);
+});
+
+test('three-phase: the rings share the arc scale, tick at 100 %', () => {
+  // A phase at 100 % of its third ends exactly on the tick; at 150 %, at the end.
+  const tile = importGauge({watts: 4000, subscribedKva: 9, usage: 150, phase: 2, phases: [0, 150, 100]});
+  assert.match(tile, /<g class="phase-1" data-usage="0">(?:(?!phase-ring).)*<\/g>/);  // nothing to fill
+  assert.match(tile, /phase-2[^]*?cut-ring/);
+  // The tick line and phase 3's ring end lie on the same angle.
+  const tick = tile.match(/class="phase-tick" x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/).slice(1).map(Number);
+  const ring3 = tile.match(/<g class="phase-3"[^>]*><path[^>]*><path class="phase-ring[^"]*" d="[^"]* ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
+  const angle = (x, y) => Math.atan2(y - 60, x - 60);
+  assert.ok(Math.abs(angle(tick[2], tick[3]) - angle(...ring3)) < 0.01);
+});
+
+test('single-phase: no rings', () => {
+  assert.doesNotMatch(importGauge({watts: 5000, subscribedKva: 9}), /phase-ring|phase-track|with-rings/);
+});
+
 // --------------------------------------------------------------- explicit
 
 test('an explicit maximum keeps the old gauge, without tick or zones', () => {
-  const tile = importGauge({watts: 5000, subscribedKva: 9, config: {power_gauge_max_import: 7000}});
+  const tile = importGauge({watts: 5000, subscribedKva: 9, usage: 140, phase: 1, config: {power_gauge_max_import: 7000}});
   assert.doesNotMatch(tile, /limit-tick|limit-zone/);
   assert.doesNotMatch(tile, /gauge-tile import over/);
   assert.match(plain(tile), /Max\. 7 000 W/);
