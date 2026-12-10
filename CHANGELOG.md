@@ -2,6 +2,7 @@
 
 ## Non publiée
 
+- Carte : le graphique des puissances a une échelle (lignes de repère en W ou kW) et indique l'heure de début et de fin.
 - Carte : la puissance apparente est retrouvée même quand les entités n'ont pas leur identifiant par défaut et que les capteurs par phase sont activés (elle affichait « — »).
 - Carte, affichage tuiles : l'utilisation de la puissance souscrite est indiquée sous la puissance soutirée (par phase sur un compteur triphasé), avec la même signalisation des dépassements que la jauge.
 - Carte : affiche la puissance soutirée mesurée lorsqu'elle est disponible, et ne répète plus le coefficient 0,95 dans les tuiles : l'origine de la valeur est indiquée une fois, en pied de carte. L'aiguille de la jauge suit la puissance apparente rapportée à l'abonnement.

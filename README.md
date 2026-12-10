@@ -530,7 +530,7 @@ Si vous utilisiez auparavant le plugin autonome :
 - Modes **Détaillé** et **Compact**.
 - Affichage des puissances en **tuiles** ou en **jauges circulaires**.
 - Jauge de soutirage graduée d'après la **puissance souscrite**, avec les zones de dépassement toléré et de coupure possible ; maximum configurable **indépendamment** pour les jauges de soutirage et d'injection.
-- Graphique local des puissances (depuis l'ouverture de la carte), index tarifaires, mesures et diagnostics.
+- Graphique local des puissances (depuis l'ouverture de la carte), gradué en W ou kW avec l'heure de début et de fin, index tarifaires, mesures et diagnostics.
 - Éditeur graphique pour les entités, le mode et les options d'affichage.
 - Thèmes clair/sombre et actualisation ciblée pour limiter les sauts de défilement sur Safari iOS.
 
