@@ -1,5 +1,9 @@
 # Historique des versions
 
+## Non publiée
+
+- **Puissance soutirée mesurée** (W) et **facteur de puissance**, calculés à partir de la progression de l'index d'énergie sur 2 minutes, en complément de la puissance estimée (`VA × 0,95`).
+
 ## 0.0.5 — 2026-12-18
 
 - **Utilisation de la puissance souscrite** (%) sur les compteurs triphasés : charge de la phase la plus chargée par rapport à sa part de l'abonnement, avec la zone (normale, dépassement toléré jusqu'à 130 %, coupure possible au-delà). Activé par défaut.

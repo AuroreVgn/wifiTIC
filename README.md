@@ -273,6 +273,8 @@ Pour l'importation des données historiques, consulter la rubrique **🕰️ Imp
 | --- | --- | --- |
 | Puissance apparente soutirée | MQTT `consumption.phases[].app` (ou `consumption.papp_g`) | VA ; triphasé : somme des phases |
 | Puissance soutirée du réseau (estimée) | MQTT, calcul à partir de la puissance apparente | W ; facteur estimé **0,95** |
+| Puissance soutirée du réseau (mesurée) | MQTT, variation de l'index d'énergie sur 2 minutes | W ; précision 30 W |
+| Facteur de puissance | Puissance mesurée / puissance apparente moyenne sur 2 minutes | Rapport entre 0 et 1 |
 | Intensité instantanée | MQTT `consumption.phases[].iinst` | A ; triphasé : phase la plus chargée |
 | Tension réseau | MQTT `counter.phases[].voltage` | V ; triphasé : moyenne des phases (mode standard uniquement) |
 | Puissance injectée sur le réseau | MQTT `production.pprod` | W |
@@ -281,7 +283,12 @@ Pour l'importation des données historiques, consulter la rubrique **🕰️ Imp
 | Énergie soutirée aujourd'hui | Variations des index MQTT | Wh, remise à zéro quotidienne |
 | Énergie injectée aujourd'hui | Variations de l'index d'injection MQTT | Wh, remise à zéro quotidienne |
 
-La puissance soutirée en watts est **une estimation** (`VA × 0,95`) et non une mesure directe de puissance active. Les deux capteurs d'énergie quotidienne restaurent leur état après redémarrage et gèrent le changement de jour.
+Le compteur ne transmet pas de puissance active instantanée, seulement la puissance apparente (VA). Deux capteurs donnent donc la puissance soutirée en watts :
+
+- **estimée** : `VA × 0,95`, mise à jour à chaque trame, mais le facteur 0,95 est une hypothèse, souvent optimiste ;
+- **mesurée** : déduite de la progression de l'index d'énergie (l'énergie active facturée) sur les 2 dernières minutes. C'est une vraie mesure, mais une moyenne : elle réagit plus lentement, et l'index avançant par pas de 1 Wh, sa précision est de 30 W. Elle est indisponible pendant les 2 premières minutes après un démarrage.
+
+Le **facteur de puissance** compare cette puissance mesurée à la puissance apparente moyenne sur la même période. Proche de 1, la consommation est surtout résistive (chauffage, eau chaude) ; plus bas, moteurs et électronique pèsent davantage. Les deux capteurs d'énergie quotidienne restaurent leur état après redémarrage et gèrent le changement de jour.
 
 Les index cumulés sont compatibles avec les statistiques longue durée de Home Assistant (`device_class: energy`, `state_class: total_increasing`). Ils sont utilisables dans le tableau de bord **Énergie**.
 
