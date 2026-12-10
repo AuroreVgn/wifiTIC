@@ -173,3 +173,27 @@ def subscription_usage_detail(data: Any) -> tuple[int | float, int, str] | None:
 def subscription_usage(data: Any) -> int | float | None:
     detail = subscription_usage_detail(data)
     return detail[0] if detail else None
+
+
+def subscribed_power_detail(data: Any) -> tuple[int | float, str] | None:
+    """(subscribed power in kVA, basis) from psous, or from isous in historic mode.
+
+    Standard mode sends psous (kVA). Historic mode only sends isous, the
+    subscribed current per phase, derived from the subscription on a 200 V
+    basis: 6 kVA gives 30 A single-phase, 9 kVA gives 15 A per phase on
+    three-phase; the conversion back is exact for the usual subscriptions.
+    """
+    counter = data.get("counter") if isinstance(data, dict) else None
+    counter = counter if isinstance(counter, dict) else {}
+    psous = _number(counter.get("psous"))
+    if psous and psous > 0:
+        return psous, "psous"
+    isous = _number(counter.get("isous"))
+    if isous and isous > 0:
+        return _round(isous * ISOUS_VOLTAGE * max(1, phase_count(data)) / 1000), "isous"
+    return None
+
+
+def subscribed_power(data: Any) -> int | float | None:
+    detail = subscribed_power_detail(data)
+    return detail[0] if detail else None

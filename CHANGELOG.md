@@ -2,6 +2,7 @@
 
 ## Non publiée
 
+- **Puissance souscrite au contrat** disponible en mode historique, déduite de l'intensité souscrite (`isous`) : la jauge et la ligne d'utilisation de la carte fonctionnent aussi dans ce mode.
 - Carte : la puissance apparente est retrouvée même quand les entités n'ont pas leur identifiant par défaut et que les capteurs par phase sont activés (elle affichait « — »).
 - Carte, affichage tuiles : l'utilisation de la puissance souscrite est indiquée sous la puissance soutirée (par phase sur un compteur triphasé), avec la même signalisation des dépassements que la jauge.
 - Carte : affiche la puissance soutirée mesurée lorsqu'elle est disponible, et ne répète plus le coefficient 0,95 dans les tuiles : l'origine de la valeur est indiquée une fois, en pied de carte. L'aiguille de la jauge suit la puissance apparente rapportée à l'abonnement.
