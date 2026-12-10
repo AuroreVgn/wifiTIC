@@ -150,6 +150,8 @@ const phaseRings = (usages, polar, arc, tickAngle) => {
   const a = polar(tickAngle, 25), b = polar(tickAngle, 40.5);
   return rings.join('') + `<line class="phase-tick" x1="${a.x.toFixed(2)}" y1="${a.y.toFixed(2)}" x2="${b.x.toFixed(2)}" y2="${b.y.toFixed(2)}" stroke="var(--primary-text-color)" stroke-width="1" stroke-linecap="round" opacity="0.8"/>`;
 };
+const zoneClassOf = zone => !zone || zone === 'normal' ? '' : zone === 'tolerated' ? ' over tolerated' : ' over cut';
+const pct = v => `${Math.round(v).toLocaleString('fr-FR')} %`;
 const overloadText = (usage, phase) => {
   const zone = usageZone(usage);
   if (zone === 'normal') return null;
@@ -171,6 +173,31 @@ class WiFiTICEnergyCard extends HTMLElement {
   state(key){return this._hass?.states?.[this.entity(key)]||null;}
   value(key){const s=this.state(key);return s&&!['unknown','unavailable'].includes(s.state)?s.state:null;}
   number(key){const v=this.value(key);return v===null?null:num(v);}
+  // Import usage in % of the subscription, or null without one. The total is
+  // apparent power against the subscription, as the meter checks it (else
+  // the estimate / 0.95). Three-phase: the zone comes from the most loaded
+  // phase against its third (integration sensor), whatever the total.
+  importUsage(){
+    const kva=num(this.number('subscribed_power'));
+    if(!(kva>0))return null;
+    const apparent=this.number('apparent_power'),estimate=this.number('import_power');
+    const total=apparent!==null?apparent/(kva*10):estimate!==null?estimate/(kva*10*ESTIMATE_FACTOR):null;
+    const phase=this.number('subscription_usage'),attributes=this.state('subscription_usage')?.attributes||{};
+    const phases=Array.isArray(attributes.phases_usage)&&attributes.phases_usage.length===3?attributes.phases_usage.map(num):null;
+    const threePhase=phase!==null;
+    const usage=threePhase?phase:total;
+    return {kva,total,usage,zone:usageZone(usage),threePhase,worstPhase:threePhase?attributes.phase:null,phases};
+  }
+  // Tiles mode: the subscription usage, as a line above the apparent power.
+  usageLine(){
+    const info=this.importUsage();
+    if(!info||info.usage===null)return '';
+    const text=info.threePhase&&info.phases
+      ? `Phases : ${info.phases.map(v=>Math.round(v).toLocaleString('fr-FR')).join(' · ')} % de ${(info.kva/3).toLocaleString('fr-FR',{maximumFractionDigits:1})} kVA`
+      : `Souscrit : ${info.kva.toLocaleString('fr-FR')} kVA · ${pct(info.usage)}`;
+    const over=overloadText(info.usage,info.worstPhase);
+    return `<span class="usage-line">${over??text}</span><br>`;
+  }
   importKey(){return this.number('measured_import_power')!==null?'measured_import_power':'import_power';}
   fmt(key,unit,scale=1,digits=0){const n=this.number(key);return n===null?'—':`${(n/scale).toLocaleString('fr-FR',{maximumFractionDigits:digits})} ${unit}`;}
   sample(){const importKey=this.importKey(),imp=this.number(importKey),exp=this.number('export_power');if(imp===null&&exp===null)return;
@@ -195,17 +222,12 @@ class WiFiTICEnergyCard extends HTMLElement {
       // With a subscription, the needle follows apparent power against it,
       // which is what the meter checks, whether the W shown are measured or
       // estimated. Without apparent power, W / 0.95 (the estimate's factor).
-      const apparent=limit===null?null:this.number('apparent_power');
-      const totalUsage=limit===null?null:apparent!==null?apparent/(limit/ESTIMATE_FACTOR)*100:raw!==null?raw/limit*100:null;
+      const info=limit===null?null:this.importUsage();
+      const totalUsage=info?.total??null;
       const ratio=totalUsage!==null?Math.min(1,Math.max(0,totalUsage/(GAUGE_HEADROOM*100))):raw===null?0:Math.min(1,Math.max(0,raw/max));
-      // Three-phase: each phase is limited to a third of the subscription, so
-      // the overload comes from the most loaded phase (integration sensor),
-      // while the needle keeps showing the total. Single-phase: the total is
-      // the phase, compared with the subscription directly.
-      const phaseUsage=limit===null?null:this.number('subscription_usage');
-      const threePhase=phaseUsage!==null;
-      const usage=threePhase?phaseUsage:totalUsage;
-      const worstPhase=threePhase?this.state('subscription_usage')?.attributes?.phase:null;
+      // The needle shows the total; on three-phase meters the zone comes
+      // from the most loaded phase.
+      const threePhase=!!info?.threePhase,usage=info?.usage??null,worstPhase=info?.worstPhase??null;
       const zone=usageZone(usage);
       const polar=(angle,r=46)=>({x:60+r*Math.cos(angle*Math.PI/180),y:60+r*Math.sin(angle*Math.PI/180)});
       const start=polar(150),end=polar(390),indicator=polar(150+240*ratio);
@@ -232,9 +254,8 @@ class WiFiTICEnergyCard extends HTMLElement {
       // Three-phase: one thin ring per phase inside the arc, on the same
       // scale as the arc read in % of the subscription (each phase against
       // its third): the tick and the zones apply to every ring.
-      const phasesUsage=threePhase?this.state('subscription_usage')?.attributes?.phases_usage:null;
-      const rings=Array.isArray(phasesUsage)&&phasesUsage.length===3?phaseRings(phasesUsage.map(num),polar,arc,angleOf(limit)):'';
-      const zoneClass=zone==='normal'?'':zone==='tolerated'?' over tolerated':' over cut';
+      const rings=threePhase&&info.phases?phaseRings(info.phases,polar,arc,angleOf(limit)):'';
+      const zoneClass=zoneClassOf(zone);
       const path=`M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A 46 46 0 1 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
       const gradientId='wifitic-arc-'+kind;
       const gradientStops=kind==='export'
@@ -244,9 +265,9 @@ class WiFiTICEnergyCard extends HTMLElement {
     };
     const powerTiles=this._config.power_display==='gauges'
       ? gauge('Puissance soutirée',this.importKey(),`Apparente : ${this.fmt('apparent_power','VA')}`,'import')+gauge('Puissance injectée','export_power','Export vers le réseau','export')
-      : tile('Puissance soutirée',this.fmt(this.importKey(),'W'),`Apparente : ${this.fmt('apparent_power','VA')}`,'import')+tile('Puissance injectée',this.fmt('export_power','W'),'Export vers le réseau','export');
+      : tile('Puissance soutirée',this.fmt(this.importKey(),'W'),`${this.usageLine()}Apparente : ${this.fmt('apparent_power','VA')}`,`import${zoneClassOf(this.importUsage()?.zone)}`)+tile('Puissance injectée',this.fmt('export_power','W'),'Export vers le réseau','export');
     const more=compact?'':`${this._config.show_graph===false?'':`<section><div class="section-title">Puissance instantanée <small>Historique depuis l’ouverture de la carte, max. 1 h</small></div>${this.graph()}<div class="legend"><span>● Puissance soutirée (W)</span><span>● Puissance injectée</span></div></section>`}<section><div class="section-title">Index tarifaires</div><div class="indexes">${Array.from({length:10},(_,i)=>i+1).filter(i=>this.state('index_'+i)).map(i=>`<div><span>${esc(indexLabel(this.state('index_'+i)?.attributes?.friendly_name||'Index '+i,this.value('contract_name')))}</span><strong>${this.fmt('index_'+i,'kWh',1000,2)}</strong></div>`).join('')}</div></section><section><div class="section-title">Mesures et diagnostic</div><div class="indexes"><div><span>Intensité</span><strong>${this.fmt('current','A')}</strong></div><div><span>Tension</span><strong>${this.fmt('voltage','V')}</strong></div><div><span>État TIC</span><strong>${esc(this.value('tic_state')||'—')}</strong></div><div><span>Contrat</span><strong>${esc(this.value('contract_name')||'—')}</strong></div><div><span>Période fournisseur actuelle</span><strong>${esc(this.value('supplier_today')??'—')}</strong></div><div><span>Période fournisseur demain</span><strong>${esc(this.value('supplier_tomorrow')??'—')}</strong></div></div></section>${this.relaySection()}`;
-    const markup=`<style>:host{display:block;color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family,inherit)}ha-card{padding:18px;border-radius:var(--ha-card-border-radius,14px);overflow:hidden}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.title{font-size:18px;font-weight:650}.pill{font-size:12px;padding:5px 10px;border-radius:20px;background:var(--secondary-background-color);text-align:right}.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{background:var(--secondary-background-color);padding:14px;border-radius:12px;min-width:0}.label,.sub{font-size:12px;color:var(--secondary-text-color)}.value{font-size:24px;font-weight:700;margin:5px 0;white-space:nowrap}.gauge-layout{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}.gauge{width:100%;max-width:260px}.gauge svg{width:100%;height:auto;aspect-ratio:120/96;background:none;border-radius:0;overflow:visible}.gauge-number{font-size:24px;font-weight:700;fill:var(--primary-text-color)}.gauge-number.with-rings{font-size:17px}.phase-number{font-size:7px;font-weight:700;fill:var(--secondary-text-color)}.gauge-unit{font-size:12px;font-weight:600;fill:var(--secondary-text-color)}.gauge-info{min-width:0;width:100%;text-align:center}.gauge-label{font-size:13px;font-weight:650}.gauge-reading{font-size:12px;font-weight:600;margin-top:5px}.gauge-range{font-size:10px;color:var(--secondary-text-color);margin-top:5px}.gauge-tile .sub{margin-top:6px}.tolerated .gauge-number,.tolerated .gauge-reading{--zone-text:color-mix(in srgb,var(--warning-color,#ffa600) 70%,var(--primary-text-color));fill:var(--zone-text);color:var(--zone-text)}.tolerated circle{fill:var(--warning-color,#ffa600)}.cut .gauge-number,.cut .gauge-reading{fill:var(--error-color,#db4437);color:var(--error-color,#db4437)}.cut circle{fill:var(--error-color,#db4437)}@media(max-width:540px){.gauge-label{font-size:12px}.gauge-reading{font-size:11px}}.import{--gauge-color:#dc932c}.export{--gauge-color:#e6ad23}.import .value{color:#dc932c}.export .value{color:#e6ad23}section{margin-top:20px}.section-title{font-weight:650;margin-bottom:10px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px}.section-title small{font-weight:400;color:var(--secondary-text-color);font-size:11px}svg{width:100%;height:130px;display:block;background:var(--secondary-background-color);border-radius:9px}.legend{display:flex;gap:20px;font-size:12px;margin-top:6px;color:var(--secondary-text-color)}.legend span:first-child{color:#dc932c}.legend span:last-child{color:#269e8c}.indexes>div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--divider-color);padding:8px 0;font-size:13px}.indexes span{min-width:0;overflow-wrap:anywhere;color:var(--secondary-text-color)}.indexes strong{text-align:right;white-space:nowrap}.empty{padding:25px 12px;text-align:center;font-size:12px;color:var(--secondary-text-color);background:var(--secondary-background-color);border-radius:9px}.foot{margin-top:12px;font-size:11px;color:var(--secondary-text-color)}@media(max-width:370px){.value{font-size:19px}.tile{padding:10px}}</style><ha-card><div class="top"><div class="title">${esc(this._config.title)}</div><div class="pill"><ha-icon icon="${tariffIcon(period)}" style="--mdc-icon-size:18px;vertical-align:middle;margin-right:5px"></ha-icon>${esc(period)}</div></div><div class="tiles">${powerTiles}${tile('Énergie soutirée aujourd’hui',this.fmt('consumption_today','kWh',1000,2),'Depuis minuit')}${tile('Énergie injectée aujourd’hui',this.fmt('production_today','kWh',1000,2),'Depuis minuit')}</div>${more}<div class="foot">Mesures MQTT · ${this.importKey()==='measured_import_power'?`Soutirage en W mesuré par la progression de l’index d’énergie sur 2 minutes${this.number('power_factor')!==null?` (facteur de puissance : ${this.number('power_factor').toLocaleString('fr-FR')})`:''}`:'Soutirage en W calculé à partir des VA (coefficient indicatif : 0,95)'}</div></ha-card>`;
+    const markup=`<style>:host{display:block;color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family,inherit)}ha-card{padding:18px;border-radius:var(--ha-card-border-radius,14px);overflow:hidden}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.title{font-size:18px;font-weight:650}.pill{font-size:12px;padding:5px 10px;border-radius:20px;background:var(--secondary-background-color);text-align:right}.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{background:var(--secondary-background-color);padding:14px;border-radius:12px;min-width:0}.label,.sub{font-size:12px;color:var(--secondary-text-color)}.value{font-size:24px;font-weight:700;margin:5px 0;white-space:nowrap}.gauge-layout{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}.gauge{width:100%;max-width:260px}.gauge svg{width:100%;height:auto;aspect-ratio:120/96;background:none;border-radius:0;overflow:visible}.gauge-number{font-size:24px;font-weight:700;fill:var(--primary-text-color)}.gauge-number.with-rings{font-size:17px}.phase-number{font-size:7px;font-weight:700;fill:var(--secondary-text-color)}.gauge-unit{font-size:12px;font-weight:600;fill:var(--secondary-text-color)}.gauge-info{min-width:0;width:100%;text-align:center}.gauge-label{font-size:13px;font-weight:650}.gauge-reading{font-size:12px;font-weight:600;margin-top:5px}.gauge-range{font-size:10px;color:var(--secondary-text-color);margin-top:5px}.gauge-tile .sub{margin-top:6px}.tolerated .gauge-number,.tolerated .gauge-reading{--zone-text:color-mix(in srgb,var(--warning-color,#ffa600) 70%,var(--primary-text-color));fill:var(--zone-text);color:var(--zone-text)}.tolerated circle{fill:var(--warning-color,#ffa600)}.cut .gauge-number,.cut .gauge-reading{fill:var(--error-color,#db4437);color:var(--error-color,#db4437)}.cut circle{fill:var(--error-color,#db4437)}@media(max-width:540px){.gauge-label{font-size:12px}.gauge-reading{font-size:11px}}.import{--gauge-color:#dc932c}.export{--gauge-color:#e6ad23}.import .value{color:#dc932c}.tile.over .usage-line{font-weight:600}.tile.tolerated .value,.tile.tolerated .usage-line{color:color-mix(in srgb,var(--warning-color,#ffa600) 70%,var(--primary-text-color))}.tile.cut .value,.tile.cut .usage-line{color:var(--error-color,#db4437)}.export .value{color:#e6ad23}section{margin-top:20px}.section-title{font-weight:650;margin-bottom:10px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px}.section-title small{font-weight:400;color:var(--secondary-text-color);font-size:11px}svg{width:100%;height:130px;display:block;background:var(--secondary-background-color);border-radius:9px}.legend{display:flex;gap:20px;font-size:12px;margin-top:6px;color:var(--secondary-text-color)}.legend span:first-child{color:#dc932c}.legend span:last-child{color:#269e8c}.indexes>div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--divider-color);padding:8px 0;font-size:13px}.indexes span{min-width:0;overflow-wrap:anywhere;color:var(--secondary-text-color)}.indexes strong{text-align:right;white-space:nowrap}.empty{padding:25px 12px;text-align:center;font-size:12px;color:var(--secondary-text-color);background:var(--secondary-background-color);border-radius:9px}.foot{margin-top:12px;font-size:11px;color:var(--secondary-text-color)}@media(max-width:370px){.value{font-size:19px}.tile{padding:10px}}</style><ha-card><div class="top"><div class="title">${esc(this._config.title)}</div><div class="pill"><ha-icon icon="${tariffIcon(period)}" style="--mdc-icon-size:18px;vertical-align:middle;margin-right:5px"></ha-icon>${esc(period)}</div></div><div class="tiles">${powerTiles}${tile('Énergie soutirée aujourd’hui',this.fmt('consumption_today','kWh',1000,2),'Depuis minuit')}${tile('Énergie injectée aujourd’hui',this.fmt('production_today','kWh',1000,2),'Depuis minuit')}</div>${more}<div class="foot">Mesures MQTT · ${this.importKey()==='measured_import_power'?`Soutirage en W mesuré par la progression de l’index d’énergie sur 2 minutes${this.number('power_factor')!==null?` (facteur de puissance : ${this.number('power_factor').toLocaleString('fr-FR')})`:''}`:'Soutirage en W calculé à partir des VA (coefficient indicatif : 0,95)'}</div></ha-card>`;
     if(!this._cardMounted){
       this.shadowRoot.innerHTML=markup;
       this._cardMounted=true;

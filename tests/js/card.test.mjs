@@ -196,3 +196,41 @@ test('the needle and zones follow apparent power, whatever the W shown', () => {
   assert.match(markup, /Dépassement : \+5 % · toléré/);
   assert.match(markup, /class="gauge-number">7 000</);
 });
+
+// ------------------------------------------------------------ tiles mode
+
+test('tiles: the subscription usage under the value', () => {
+  const markup = renderCard({[ESTIMATED]: 4000, [APPARENT]: 4210, [SUBSCRIBED]: 9});
+  assert.match(markup, /usage-line">Souscrit : 9 kVA · 47 %</);
+  assert.doesNotMatch(markup, /tile import over/);
+});
+
+test('tiles: an overload colours the value and says how far over', () => {
+  const tolerated = renderCard({[ESTIMATED]: 8978, [APPARENT]: 9450, [SUBSCRIBED]: 9});
+  assert.match(tolerated, /tile import over tolerated/);
+  assert.match(tolerated, /usage-line">Dépassement : \+5 % · toléré</);
+  const cut = renderCard({[ESTIMATED]: 12000, [APPARENT]: 12632, [SUBSCRIBED]: 9});
+  assert.match(cut, /tile import over cut/);
+  assert.match(cut, /coupure possible/);
+});
+
+test('tiles, three-phase: each phase against its third, overload from the worst', () => {
+  const states = (usage, phases) => {
+    const card = new Card();
+    card._hass = {states: {
+      [ESTIMATED]: {state: '4000', attributes: {}}, [APPARENT]: {state: '4210', attributes: {}},
+      [SUBSCRIBED]: {state: '9', attributes: {}},
+      'sensor.wifitic_utilisation_de_la_puissance_souscrite': {state: String(usage), attributes: {phase: 3, phases_usage: phases}},
+    }};
+    card.setConfig({show_graph: false});
+    return plain(card.shadowRoot.innerHTML);
+  };
+  assert.match(states(19.5, [13.5, 18.7, 19.5]), /usage-line">Phases : 14 · 19 · 20 % de 3 kVA</);
+  const over = states(116.7, [13.5, 18.7, 116.7]);
+  assert.match(over, /tile import over tolerated/);
+  assert.match(over, /usage-line">Phase 3 : \+17 % · toléré</);
+});
+
+test('tiles: nothing new without a subscription', () => {
+  assert.doesNotMatch(renderCard({[ESTIMATED]: 4000, [APPARENT]: 4210}), /class="usage-line"/);
+});

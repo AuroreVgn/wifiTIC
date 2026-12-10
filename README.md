@@ -554,6 +554,8 @@ Sur un compteur **triphasé**, chaque phase est limitée au tiers de l'abonnemen
 
 Trois **anneaux numérotés** à l'intérieur de la jauge montrent chaque phase sur la même échelle (chacune rapportée au tiers de l'abonnement) : le repère et les zones s'appliquent aussi à elles, et l'anneau d'une phase prend la couleur de sa zone.
 
+En affichage **tuiles**, une ligne sous la puissance soutirée donne les mêmes informations : « Souscrit : 9 kVA · 58 % », ou « Phases : 14 · 19 · 20 % de 3 kVA » sur un compteur triphasé ; en cas de dépassement, elle l'indique et la valeur passe en orange ou en rouge.
+
 La carte affiche la **puissance soutirée mesurée** lorsque le capteur existe, et sinon la puissance estimée (`VA × 0,95`) ; le pied de la carte indique laquelle.
 
 Un maximum renseigné (`power_gauge_max_import`, ou l'ancien maximum commun `power_gauge_max`) remplace ce calcul. Dans l'éditeur, laisser le champ vide pour revenir au calcul automatique. La jauge d'injection garde un maximum de 6 000 W par défaut.
