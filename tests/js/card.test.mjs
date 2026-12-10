@@ -84,7 +84,8 @@ test('a tick marks the subscription, followed by the tolerated and cut zones', (
   assert.match(tile, /cut-zone/);
   assert.doesNotMatch(tile, /gauge-tile import over/);
   assert.match(plain(tile), /Souscrit : 9 kVA</);
-  assert.match(plain(tile), /gauge-reading">5 000 W/);
+  assert.match(plain(tile), /class="gauge-number">5 000</);
+  assert.doesNotMatch(tile, /gauge-reading/);  // the number is already in the gauge
 });
 
 test('up to 130 %, the overload is shown as tolerated', () => {
