@@ -502,6 +502,12 @@ La **WiFiTIC Energy Card** est désormais fournie directement avec l'intégratio
 
 Affichage en jauges, compteur triphasé : la jauge de soutirage est graduée d'après la puissance souscrite, et les anneaux intérieurs (numérotés 1 à 3) montrent la charge de chaque phase par rapport à sa part de l'abonnement. Sur un compteur monophasé, la jauge n'a pas d'anneaux.
 
+| Mode détaillé, jauges | Mode détaillé, tuiles |
+| :---: | :---: |
+| <img src="assets/wifitic-card-detailed-gauges-dark.webp" alt="WiFiTIC Energy Card en mode détaillé avec jauges, thème sombre : graphique des puissances gradué, index tarifaires et mesures" width="340"> | <img src="assets/wifitic-card-detailed-tiles-light.webp" alt="WiFiTIC Energy Card en mode détaillé avec tuiles, thème clair : utilisation de chaque phase, graphique des puissances gradué, index tarifaires et mesures" width="340"> |
+
+Le mode détaillé ajoute le graphique des puissances, gradué en W ou kW selon les valeurs affichées, les index tarifaires et les mesures. Le graphique se construit à partir de l'ouverture de la carte, sur une heure au plus.
+
 ### Installation et ajout au tableau de bord
 
 1. Installer ou mettre à jour l'intégration **WiFiTIC** depuis Marketplace / HACS, puis redémarrer Home Assistant.
