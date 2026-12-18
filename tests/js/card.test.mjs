@@ -1,0 +1,272 @@
+// Tests for the bundled Lovelace card, with Node's built-in runner:
+//   node --test tests/js/
+// The card is loaded in a VM context with just enough DOM stubs to build its
+// markup; no browser and no dependencies.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+
+const CARD = new URL('../../custom_components/wifitic/www/wifitic-energy-card.js', import.meta.url);
+
+function loadCard() {
+  const elements = {};
+  class HTMLElement {
+    attachShadow() {
+      this.shadowRoot = {innerHTML: '', querySelector: () => null, querySelectorAll: () => []};
+      return this.shadowRoot;
+    }
+  }
+  const context = vm.createContext({
+    HTMLElement,
+    customElements: {define: (name, cls) => { elements[name] = cls; }},
+    window: {},
+    document: {createElement: () => ({})},
+    CustomEvent: class {},
+    queueMicrotask,
+    console,
+  });
+  vm.runInContext(fs.readFileSync(CARD, 'utf8'), context);
+  return {context, Card: elements['wifitic-energy-card'], Editor: elements['wifitic-energy-card-editor']};
+}
+
+const {context, Card, Editor} = loadCard();
+const gaugeScale = vm.runInContext('gaugeScale', context);
+
+const ESTIMATED = 'sensor.wifitic_puissance_soutiree_du_reseau_estimee';
+const SUBSCRIBED = 'sensor.wifitic_puissance_souscrite_au_contrat';
+const USAGE = 'sensor.wifitic_utilisation_de_la_puissance_souscrite';
+
+/** Markup of the import gauge tile for the given states and card config. */
+function importGauge({watts, subscribedKva, usage, phase, phases, config = {}}) {
+  const states = {[ESTIMATED]: {state: String(watts), attributes: {}}};
+  if (subscribedKva !== undefined) states[SUBSCRIBED] = {state: String(subscribedKva), attributes: {}};
+  if (usage !== undefined) states[USAGE] = {state: String(usage), attributes: {phase, phases_usage: phases}};
+  const card = new Card();
+  card._hass = {states};
+  card.setConfig({power_display: 'gauges', show_graph: false, ...config});
+  const markup = card.shadowRoot.innerHTML;
+  const start = markup.indexOf('<div class="tile gauge-tile import');
+  return markup.slice(start, markup.indexOf('<div class="tile gauge-tile export'));
+}
+
+const plain = (text) => text.replace(/\s/g, ' ');  // fr-FR uses narrow no-break spaces
+
+// ------------------------------------------------------------------ scale
+
+test('subscription sets the import scale up to 150 %', () => {
+  // 9 kVA -> 8 550 W of estimated power (x 0.95); arc up to 12 825 W.
+  const {max, limit} = gaugeScale({subscribedKva: 9, kind: 'import'});
+  assert.equal(Math.round(limit), 8550);
+  assert.equal(Math.round(max), 12825);
+});
+
+test('an explicit maximum wins over the subscription', () => {
+  assert.deepEqual({...gaugeScale({configured: 7000, subscribedKva: 9, kind: 'import'})}, {max: 7000, limit: null});
+  assert.deepEqual({...gaugeScale({legacy: 7000, subscribedKva: 9, kind: 'import'})}, {max: 7000, limit: null});
+});
+
+test('the old stub default of 6000 counts as not set', () => {
+  assert.equal(Math.round(gaugeScale({legacy: 6000, subscribedKva: 9, kind: 'import'}).limit), 8550);
+});
+
+test('without a subscription, or for export, 6000 W as before', () => {
+  assert.deepEqual({...gaugeScale({kind: 'import'})}, {max: 6000, limit: null});
+  assert.deepEqual({...gaugeScale({subscribedKva: 9, kind: 'export'})}, {max: 6000, limit: null});
+});
+
+// ----------------------------------------------------- single-phase gauge
+
+test('a tick marks the subscription, followed by the tolerated and cut zones', () => {
+  const tile = importGauge({watts: 5000, subscribedKva: 9});
+  assert.match(tile, /class="limit-tick"/);
+  assert.match(tile, /tolerated-zone/);
+  assert.match(tile, /cut-zone/);
+  assert.doesNotMatch(tile, /gauge-tile import over/);
+  assert.match(plain(tile), /Souscrit : 9 kVA</);
+  assert.match(plain(tile), /class="gauge-number">5 000</);
+  assert.doesNotMatch(tile, /gauge-reading/);  // the number is already in the gauge
+});
+
+test('up to 130 %, the overload is shown as tolerated', () => {
+  // 9 000 W against 8 550 W: about 5 % over, which the meter tolerates.
+  const tile = importGauge({watts: 9000, subscribedKva: 9});
+  assert.match(tile, /gauge-tile import over tolerated/);
+  assert.match(plain(tile), /Dépassement : \+5 % · toléré/);
+  assert.match(tile, /aria-valuenow="9000"/);
+});
+
+test('above 130 %, the gauge warns that the meter may cut', () => {
+  // 12 000 W against 8 550 W: about 40 % over.
+  const tile = importGauge({watts: 12000, subscribedKva: 9});
+  assert.match(tile, /gauge-tile import over cut/);
+  assert.match(plain(tile), /Dépassement : \+40 % · coupure possible/);
+});
+
+// ------------------------------------------------------ three-phase gauge
+
+test('three-phase: the most loaded phase is shown against its third', () => {
+  const tile = importGauge({watts: 5000, subscribedKva: 9, usage: 60, phase: 3});
+  assert.doesNotMatch(tile, /gauge-tile import over/);
+  assert.match(plain(tile), /Souscrit : 9 kVA · 3 kVA par phase</);
+});
+
+test('three-phase: one overloaded phase warns while the total is low', () => {
+  // 4 000 W in total is well under the 9 kVA tick, but L3 is at 117 % of 3 kVA.
+  const tile = importGauge({watts: 4000, subscribedKva: 9, usage: 116.7, phase: 3});
+  assert.match(tile, /gauge-tile import over tolerated/);
+  assert.match(plain(tile), /Phase 3 : \+17 % · toléré/);
+});
+
+test('three-phase: a phase past 130 % may cut', () => {
+  const tile = importGauge({watts: 4500, subscribedKva: 9, usage: 140, phase: 1});
+  assert.match(tile, /gauge-tile import over cut/);
+  assert.match(plain(tile), /Phase 1 : \+40 % · coupure possible/);
+});
+
+test('three-phase: one ring per phase, coloured by its zone', () => {
+  const tile = importGauge({watts: 4000, subscribedKva: 9, usage: 116.7, phase: 3, phases: [13.5, 18.7, 116.7]});
+  for (const [n, usage, zone] of [[1, 13.5, 'normal'], [2, 18.7, 'normal'], [3, 116.7, 'tolerated']]) {
+    const ring = tile.match(new RegExp(`<g class="phase-${n}" data-usage="${usage}">.*?</g>`))?.[0];
+    assert.ok(ring, `ring ${n}`);
+    assert.match(ring, new RegExp(`phase-ring ${zone}-ring`));
+    assert.match(ring, new RegExp(`class="phase-number"[^>]*>${n}</text>`));
+  }
+  assert.match(tile, /class="phase-tick"/);
+  assert.match(tile, /gauge-number with-rings/);
+});
+
+test('three-phase: the rings share the arc scale, tick at 100 %', () => {
+  // A phase at 100 % of its third ends exactly on the tick; at 150 %, at the end.
+  const tile = importGauge({watts: 4000, subscribedKva: 9, usage: 150, phase: 2, phases: [0, 150, 100]});
+  assert.match(tile, /<g class="phase-1" data-usage="0">(?:(?!phase-ring).)*<\/g>/);  // nothing to fill
+  assert.match(tile, /phase-2[^]*?cut-ring/);
+  // The tick line and phase 3's ring end lie on the same angle.
+  const tick = tile.match(/class="phase-tick" x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"/).slice(1).map(Number);
+  const ring3 = tile.match(/<g class="phase-3"[^>]*><path[^>]*><path class="phase-ring[^"]*" d="[^"]* ([\d.]+) ([\d.]+)"/).slice(1).map(Number);
+  const angle = (x, y) => Math.atan2(y - 60, x - 60);
+  assert.ok(Math.abs(angle(tick[2], tick[3]) - angle(...ring3)) < 0.01);
+});
+
+test('single-phase: no rings', () => {
+  assert.doesNotMatch(importGauge({watts: 5000, subscribedKva: 9}), /phase-ring|phase-track|with-rings/);
+});
+
+// --------------------------------------------------------------- explicit
+
+test('an explicit maximum keeps the old gauge, without tick or zones', () => {
+  const tile = importGauge({watts: 5000, subscribedKva: 9, usage: 140, phase: 1, config: {power_gauge_max_import: 7000}});
+  assert.doesNotMatch(tile, /limit-tick|limit-zone/);
+  assert.doesNotMatch(tile, /gauge-tile import over/);
+  assert.match(plain(tile), /Max\. 7 000 W/);
+});
+
+// ------------------------------------------------------- measured power
+
+const MEASURED = 'sensor.wifitic_puissance_soutiree_du_reseau_mesuree';
+const APPARENT = 'sensor.wifitic_puissance_apparente';
+const FACTOR = 'sensor.wifitic_facteur_de_puissance';
+
+function renderCard(values, config = {}) {
+  const states = Object.fromEntries(Object.entries(values).map(([id, v]) => [id, {state: String(v), attributes: {}}]));
+  const card = new Card();
+  card._hass = {states};
+  card.setConfig({show_graph: false, ...config});
+  return plain(card.shadowRoot.innerHTML);
+}
+
+test('the measured power is shown when available, its source once in the footer', () => {
+  const markup = renderCard({[ESTIMATED]: 1473, [MEASURED]: 1080, [APPARENT]: 1551, [FACTOR]: 0.7});
+  assert.match(markup, /class="value">1 080 W/);
+  assert.match(markup, /Soutirage en W mesuré par la progression de l’index d’énergie sur 2 minutes \(facteur de puissance : 0,7\)/);
+  assert.doesNotMatch(markup, /Coefficient/);
+});
+
+test('without the measured power, the estimate and its coefficient in the footer', () => {
+  const markup = renderCard({[ESTIMATED]: 1473, [APPARENT]: 1551});
+  assert.match(markup, /class="value">1 473 W/);
+  assert.match(markup, /calculé à partir des VA \(coefficient indicatif : 0,95\)/);
+  assert.doesNotMatch(markup, /Coefficient/);  // not repeated in the tiles
+});
+
+test('the needle and zones follow apparent power, whatever the W shown', () => {
+  // 7 000 W measured is well under 9 kVA, but 9 450 VA is 5 % over it.
+  const markup = renderCard({[ESTIMATED]: 8978, [MEASURED]: 7000, [APPARENT]: 9450, [SUBSCRIBED]: 9}, {power_display: 'gauges'});
+  assert.match(markup, /gauge-tile import over tolerated/);
+  assert.match(markup, /Dépassement : \+5 % · toléré/);
+  assert.match(markup, /class="gauge-number">7 000</);
+});
+
+// ------------------------------------------------------------ tiles mode
+
+test('tiles: the subscription usage under the value', () => {
+  const markup = renderCard({[ESTIMATED]: 4000, [APPARENT]: 4210, [SUBSCRIBED]: 9});
+  assert.match(markup, /usage-line">Souscrit : 9 kVA · 47 %</);
+  assert.doesNotMatch(markup, /tile import over/);
+});
+
+test('tiles: an overload colours the value and says how far over', () => {
+  const tolerated = renderCard({[ESTIMATED]: 8978, [APPARENT]: 9450, [SUBSCRIBED]: 9});
+  assert.match(tolerated, /tile import over tolerated/);
+  assert.match(tolerated, /usage-line">Dépassement : \+5 % · toléré</);
+  const cut = renderCard({[ESTIMATED]: 12000, [APPARENT]: 12632, [SUBSCRIBED]: 9});
+  assert.match(cut, /tile import over cut/);
+  assert.match(cut, /coupure possible/);
+});
+
+test('tiles, three-phase: each phase against its third, overload from the worst', () => {
+  const states = (usage, phases) => {
+    const card = new Card();
+    card._hass = {states: {
+      [ESTIMATED]: {state: '4000', attributes: {}}, [APPARENT]: {state: '4210', attributes: {}},
+      [SUBSCRIBED]: {state: '9', attributes: {}},
+      'sensor.wifitic_utilisation_de_la_puissance_souscrite': {state: String(usage), attributes: {phase: 3, phases_usage: phases}},
+    }};
+    card.setConfig({show_graph: false});
+    return plain(card.shadowRoot.innerHTML);
+  };
+  assert.match(states(19.5, [13.5, 18.7, 19.5]), /usage-line">Phases : 14 · 19 · 20 % de 3 kVA</);
+  const over = states(116.7, [13.5, 18.7, 116.7]);
+  assert.match(over, /tile import over tolerated/);
+  assert.match(over, /usage-line">Phase 3 : \+17 % · toléré</);
+});
+
+test('tiles: nothing new without a subscription', () => {
+  assert.doesNotMatch(renderCard({[ESTIMATED]: 4000, [APPARENT]: 4210}), /class="usage-line"/);
+});
+
+// ---------------------------------------------------------- entity lookup
+
+test('lookup by name: the total wins over the per-phase sensors', () => {
+  // Entity IDs that are not the defaults (device renamed), so the card
+  // searches by name, with the per-phase sensors enabled.
+  const named = (id, name, state) => [id, {state, attributes: {friendly_name: name}}];
+  const states = Object.fromEntries([
+    named('sensor.wifitic_58efbc_puissance_apparente_soutiree', 'WiFiTIC 58efbc Puissance apparente soutirée', '1551'),
+    ...[1, 2, 3].map(n => named(`sensor.wifitic_58efbc_puissance_apparente_phase_${n}`, `WiFiTIC 58efbc Puissance apparente phase ${n}`, '500')),
+  ]);
+  const card = new Card();
+  card._hass = {states};
+  card.setConfig({});
+  assert.equal(card.entity('apparent_power'), 'sensor.wifitic_58efbc_puissance_apparente_soutiree');
+  assert.equal(plain(card.fmt('apparent_power', 'VA')), '1 551 VA');
+});
+
+test('lookup by name: the editor shows the same total as the card', () => {
+  const named = (id, name) => [id, {state: '500', attributes: {friendly_name: name}}];
+  const states = Object.fromEntries([
+    named('sensor.wifitic_58efbc_puissance_apparente_soutiree', 'WiFiTIC 58efbc Puissance apparente soutirée'),
+    ...[1, 2, 3].map(n => named(`sensor.wifitic_58efbc_puissance_apparente_phase_${n}`, `WiFiTIC 58efbc Puissance apparente phase ${n}`)),
+  ]);
+  const editor = new Editor();
+  editor._hass = {states};
+  assert.equal(editor.findDefaultEntity('apparent_power'), 'sensor.wifitic_58efbc_puissance_apparente_soutiree');
+});
+
+test('lookup by name: an alias still works when the full name is not found', () => {
+  const states = {'sensor.wifitic_apparente': {state: '700', attributes: {friendly_name: 'WiFiTIC Puissance apparente'}}};
+  const card = new Card();
+  card._hass = {states};
+  card.setConfig({});
+  assert.equal(card.entity('apparent_power'), 'sensor.wifitic_apparente');
+});

@@ -498,7 +498,9 @@ La **WiFiTIC Energy Card** est désormais fournie directement avec l'intégratio
 
 | Mode sombre | Mode clair |
 | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/AuroreVgn/wifiTIC_card/main/assets/dark.png" alt="WiFiTIC Energy Card — mode sombre" width="340"> | <img src="https://raw.githubusercontent.com/AuroreVgn/wifiTIC_card/main/assets/light.png" alt="WiFiTIC Energy Card — mode clair" width="340"> 
+| <img src="assets/wifitic-card-gauge-dark.webp" alt="WiFiTIC Energy Card en mode jauges, thème sombre : puissance soutirée sur un compteur triphasé avec un anneau par phase" width="340"> | <img src="assets/wifitic-card-gauge-light.webp" alt="WiFiTIC Energy Card en mode jauges, thème clair : puissance soutirée sur un compteur triphasé avec un anneau par phase" width="340"> |
+
+Affichage en jauges, compteur triphasé : la jauge de soutirage est graduée d'après la puissance souscrite, et les anneaux intérieurs (numérotés 1 à 3) montrent la charge de chaque phase par rapport à sa part de l'abonnement. Sur un compteur monophasé, la jauge n'a pas d'anneaux.
 
 ### Installation et ajout au tableau de bord
 
@@ -527,7 +529,7 @@ Si vous utilisiez auparavant le plugin autonome :
 
 - Modes **Détaillé** et **Compact**.
 - Affichage des puissances en **tuiles** ou en **jauges circulaires**.
-- Maximum configurable **indépendamment** pour les jauges de soutirage et d'injection.
+- Jauge de soutirage graduée d'après la **puissance souscrite**, avec les zones de dépassement toléré et de coupure possible ; maximum configurable **indépendamment** pour les jauges de soutirage et d'injection.
 - Graphique local des puissances (depuis l'ouverture de la carte), index tarifaires, mesures et diagnostics.
 - Éditeur graphique pour les entités, le mode et les options d'affichage.
 - Thèmes clair/sombre et actualisation ciblée pour limiter les sauts de défilement sur Safari iOS.
@@ -540,11 +542,25 @@ title: WiFiTIC — Électricité
 mode: detailed
 show_graph: true
 power_display: gauges
-power_gauge_max_import: 6000
 power_gauge_max_export: 6000
 ```
 
-Les configurations utilisant l'ancien maximum commun `power_gauge_max` restent compatibles. Les maxima séparés prennent le dessus lorsqu'ils sont renseignés.
+Sans maximum renseigné, la **jauge de soutirage** s'étend jusqu'à 150 % de la puissance souscrite (capteur « Puissance souscrite au contrat »). Un **repère** marque la puissance souscrite, suivi de deux zones :
+
+- **orange, de 100 à 130 %** : dépassement que le compteur tolère sans couper, la valeur passe en orange et la jauge indique par exemple « Dépassement : +5 % · toléré » ;
+- **rouge, au-delà de 130 %** : le compteur peut couper, d'autant plus vite que le dépassement est important ; la jauge indique « coupure possible ».
+
+L'aiguille et les zones suivent la **puissance apparente** rapportée à l'abonnement, ce que surveille le compteur, que la valeur affichée en W soit mesurée ou estimée. Si la puissance souscrite n'est pas connue (mode historique), le maximum reste de 6 000 W.
+
+Sur un compteur **triphasé**, chaque phase est limitée au tiers de l'abonnement. L'aiguille montre toujours la puissance totale, mais le dépassement est celui de la phase la plus chargée (capteur « Utilisation de la puissance souscrite ») : une phase surchargée est signalée, par exemple « Phase 3 : +17 % · toléré », même si le total reste sous l'abonnement.
+
+Trois **anneaux numérotés** à l'intérieur de la jauge montrent chaque phase sur la même échelle (chacune rapportée au tiers de l'abonnement) : le repère et les zones s'appliquent aussi à elles, et l'anneau d'une phase prend la couleur de sa zone.
+
+En affichage **tuiles**, une ligne sous la puissance soutirée donne les mêmes informations : « Souscrit : 9 kVA · 58 % », ou « Phases : 14 · 19 · 20 % de 3 kVA » sur un compteur triphasé ; en cas de dépassement, elle l'indique et la valeur passe en orange ou en rouge.
+
+La carte affiche la **puissance soutirée mesurée** lorsque le capteur existe, et sinon la puissance estimée (`VA × 0,95`) ; le pied de la carte indique laquelle.
+
+Un maximum renseigné (`power_gauge_max_import`, ou l'ancien maximum commun `power_gauge_max`) remplace ce calcul. Dans l'éditeur, laisser le champ vide pour revenir au calcul automatique. La jauge d'injection garde un maximum de 6 000 W par défaut.
 
 Les captures sont affichées ci-dessus. Pour les anciennes versions uniquement, consulter le [dépôt historique WiFiTIC Card](https://github.com/AuroreVgn/wifiTIC_card).
 
