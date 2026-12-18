@@ -253,6 +253,8 @@ Dans **Paramètres → Appareils et services → Ajouter une intégration → Wi
 
 L'assistant teste l'API `/rest/teleinfo` et identifie le compteur pour éviter les doublons. Les identifiants REST ne sont **pas nécessairement** ceux du broker MQTT.
 
+Pour changer plus tard l'adresse, les identifiants ou le topic MQTT, utiliser **Reconfigurer** dans le menu de l'intégration : les entités et leur historique sont conservés. Le module doit rester relié au même compteur.
+
 L'intégration attend l'arrivée des données MQTT et retente son abonnement si MQTT n'est pas encore disponible. Les données REST restent accessibles indépendamment.
 
 ### 5. Actualisation et historique
@@ -309,6 +311,10 @@ Les profils fournisseur sont exposés sous leur **code brut** : ils ne constitue
 | Actualiser les données REST | Bouton | Actualisation manuelle du coordinateur REST |
 
 Les relais lisent `consumption.relay.r1` à `r8`. Leur état est informatif : le bouton d'actualisation ne commande pas les relais.
+
+### Diagnostics à joindre à un signalement
+
+Le menu de l'intégration propose **Télécharger les diagnostics** : un fichier avec les données REST et MQTT reçues, utile pour signaler un problème. Les mots de passe (API REST et broker MQTT), les adresses réseau et le numéro du compteur y sont masqués.
 
 ### Provenance des données
 

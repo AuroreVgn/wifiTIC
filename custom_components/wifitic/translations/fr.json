@@ -1,4 +1,36 @@
 {
   "title": "WiFiTIC",
-  "config": {"step":{"user":{"title":"Configurer WiFiTIC","description":"Connexion locale au WiFiTIC et topic MQTT.","data":{"host":"Adresse IP ou nom d’hôte","username":"Utilisateur API (optionnel)","password":"Mot de passe API (optionnel)","mqtt_topic":"Topic MQTT de base"}}},"error":{"cannot_connect":"Impossible de se connecter au WiFiTIC","invalid_auth":"Authentification invalide"},"abort":{"already_configured":"Ce WiFiTIC est déjà configuré"}}
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configurer WiFiTIC",
+        "description": "Connexion locale au WiFiTIC et topic MQTT.",
+        "data": {
+          "host": "Adresse IP ou nom d’hôte",
+          "username": "Utilisateur API (optionnel)",
+          "password": "Mot de passe API (optionnel)",
+          "mqtt_topic": "Topic MQTT de base"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigurer WiFiTIC",
+        "description": "Modifier l’adresse, les identifiants ou le topic MQTT de ce WiFiTIC.",
+        "data": {
+          "host": "Adresse IP ou nom d’hôte",
+          "username": "Utilisateur API (optionnel)",
+          "password": "Mot de passe API (optionnel)",
+          "mqtt_topic": "Topic MQTT de base"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Impossible de se connecter au WiFiTIC",
+      "invalid_auth": "Authentification invalide"
+    },
+    "abort": {
+      "already_configured": "Ce WiFiTIC est déjà configuré",
+      "wrong_device": "Ce WiFiTIC est relié à un autre compteur que celui configuré",
+      "reconfigure_successful": "Configuration mise à jour"
+    }
+  }
 }
