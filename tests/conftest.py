@@ -40,15 +40,18 @@ def mqtt_teleinfo() -> dict:
 
 
 @pytest.fixture
-def mock_rest(aioclient_mock, rest_teleinfo):
+def rest_periods() -> dict:
+    """Tariff periods of a Base contract, as /rest/teleinfo/periods returns them."""
+    return {"name": "Base", "periods": ["Toutes heures"]}
+
+
+@pytest.fixture
+def mock_rest(aioclient_mock, rest_teleinfo, rest_periods):
     """Answer every REST endpoint the coordinator polls."""
     base = f"http://{HOST}"
     aioclient_mock.get(f"{base}/rest/teleinfo", json=rest_teleinfo)
     aioclient_mock.get(f"{base}/rest/teleinfo/jour", json={"jour": 0})
-    aioclient_mock.get(
-        f"{base}/rest/teleinfo/periods",
-        json={"name": "Base", "periods": ["Toutes heures"]},
-    )
+    aioclient_mock.get(f"{base}/rest/teleinfo/periods", json=rest_periods)
     aioclient_mock.get(f"{base}/rest/debug/teleinfo", json={"crcOk": 1, "crcError": 0})
     aioclient_mock.get(f"{base}/rest/configuration", json={"Version": "test"})
     aioclient_mock.get(f"{base}/rest/configuration/MQTT", json={"active": True})
