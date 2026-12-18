@@ -2,6 +2,7 @@
 
 ## Non publiée
 
+- Carte : l'adresse de la ressource Lovelace comporte la version de la carte, pour que les navigateurs et l'application compagnon chargent la nouvelle carte après une mise à jour au lieu de garder l'ancienne en cache.
 - Prévisualisation de l'historique : tous les index sont pris en compte, au-delà des six premiers (contrats personnalisés jusqu'à dix index).
 - Fusion de l'historique : l'écriture (`confirm_write: true`) échouait sur les versions récentes de Home Assistant (« Statistics metadata must specify mean_type »), après avoir déjà décalé les sommes existantes. L'historique est désormais importé avant tout décalage.
 - Fusion de l'historique pour **tous les contrats** (Base, HP/HC, Tempo…) : les séries sont associées aux index d'après les périodes du contrat (`/rest/teleinfo/periods`). Seul Zen Flex était reconnu. Les jours enregistrés sous un autre contrat sont ignorés.
