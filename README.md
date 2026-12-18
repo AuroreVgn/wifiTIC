@@ -498,7 +498,9 @@ La **WiFiTIC Energy Card** est désormais fournie directement avec l'intégratio
 
 | Mode sombre | Mode clair |
 | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/AuroreVgn/wifiTIC_card/main/assets/dark.png" alt="WiFiTIC Energy Card — mode sombre" width="340"> | <img src="https://raw.githubusercontent.com/AuroreVgn/wifiTIC_card/main/assets/light.png" alt="WiFiTIC Energy Card — mode clair" width="340"> 
+| <img src="assets/wifitic-card-gauge-dark.webp" alt="WiFiTIC Energy Card en mode jauges, thème sombre : puissance soutirée sur un compteur triphasé avec un anneau par phase" width="340"> | <img src="assets/wifitic-card-gauge-light.webp" alt="WiFiTIC Energy Card en mode jauges, thème clair : puissance soutirée sur un compteur triphasé avec un anneau par phase" width="340"> |
+
+Affichage en jauges, compteur triphasé : la jauge de soutirage est graduée d'après la puissance souscrite, et les anneaux intérieurs (numérotés 1 à 3) montrent la charge de chaque phase par rapport à sa part de l'abonnement. Sur un compteur monophasé, la jauge n'a pas d'anneaux.
 
 ### Installation et ajout au tableau de bord
 
