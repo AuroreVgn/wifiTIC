@@ -239,6 +239,7 @@ class IndexSensor(MQTTSensor):
     def __init__(self, entry, mqtt, coord, index, name):
         # Retain stable unique IDs even when the display name is adapted.
         self._original_period_name = name
+        self._tariff_index = index + 1
         d = Desc(f"index_{index+1}", f"Index énergie soutirée – {name}",
                  path("consumption", "counters", index, "value"),
                  UnitOfEnergy.WATT_HOUR, SensorDeviceClass.ENERGY,
@@ -256,6 +257,12 @@ class IndexSensor(MQTTSensor):
     @property
     def icon(self):
         return tariff_icon(self.name)
+
+    @property
+    def extra_state_attributes(self):
+        # The card finds index sensors by this number: their names and
+        # entity IDs depend on the contract's periods.
+        return {"tariff_index": self._tariff_index}
 
 class RESTSensor(CoordinatorEntity, WiFiTICEntity, SensorEntity):
     def __init__(self,entry,mqtt,coord,key,name,fn,diagnostic=False):
