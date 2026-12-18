@@ -10,6 +10,7 @@ from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, Sen
 from homeassistant.const import PERCENTAGE, UnitOfElectricCurrent, UnitOfElectricPotential, UnitOfEnergy, UnitOfPower
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
+from .active_power import ActivePowerWindow
 from .entity import WiFiTICEntity
 from .const import DATA_MQTT, DATA_COORDINATOR
 from .phases import TOLERATED_USAGE, imbalance_basis, is_three_phase, phase_usages, max_current, mean_voltage, phase_count, phase_imbalance, phase_value, subscription_usage, subscription_usage_detail, total_apparent_power
@@ -140,6 +141,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
     count=max(len(periods), counters) or FALLBACK_INDEX_COUNT
     for i in range(count): entities.append(IndexSensor(entry,mqtt,coord,i,periods[i] if i < len(periods) else f"Index {i+1}"))
     entities += [MQTTDailySensor(entry,mqtt,"consumption_today","Énergie soutirée aujourd'hui",consumption_total,consumption_counter_count), MQTTDailySensor(entry,mqtt,"production_today","Énergie injectée aujourd'hui",path("production", "counter"))]
+    window=ActivePowerWindow()
+    # Registered before the entities' own listeners, so they read the
+    # window after it has taken the new reading.
+    entry.async_on_unload(mqtt.add_listener(lambda: window.add(
+        dt_util.utcnow().timestamp(), consumption_total(mqtt.data),
+        total_apparent_power(mqtt.data), consumption_counter_count(mqtt.data))))
+    entities += [MeasuredPowerSensor(entry,mqtt,window), PowerFactorSensor(entry,mqtt,window)]
     entities += [ContractRESTSensor(entry,mqtt,coord)]
     entities += [RESTSensor(entry,mqtt,coord,"crc_ok","Trames TIC valides",lambda d:d.get("debug",{}).get("crcOk"),True), RESTSensor(entry,mqtt,coord,"crc_error","Erreurs de transmission TIC (CRC)",lambda d:d.get("debug",{}).get("crcError"),True)]
     async_add_entities(entities)
@@ -321,6 +329,68 @@ def consumption_counter_count(data: dict):
     """Number of tariff indexes; a change means the total is not comparable."""
     counters = consumption_counters(data)
     return len(counters) if counters else None
+
+
+class MeasuredPowerSensor(WiFiTICEntity, SensorEntity):
+    """Active power from the slope of the energy index (see active_power.py).
+
+    Unlike the estimated sensor (VA x 0.95), this is the energy actually
+    counted by the meter, averaged over the window.
+    """
+
+    _attr_name = "Puissance soutirée du réseau (mesurée)"
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:transmission-tower-import"
+
+    def __init__(self, entry, mqtt, window: ActivePowerWindow):
+        WiFiTICEntity.__init__(self, entry, mqtt)
+        self._window = window
+        self._attr_unique_id = f"{entry.entry_id}_measured_import_power"
+        self._attr_extra_state_attributes = {
+            "window_seconds": window.window,
+            "resolution_w": round(3600 / window.window),
+        }
+
+    @property
+    def available(self):
+        return self._mqtt.online is not False and self._window.power is not None
+
+    @property
+    def native_value(self):
+        return self._window.power
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(self._mqtt.add_listener(self.async_write_ha_state))
+
+
+class PowerFactorSensor(MeasuredPowerSensor):
+    """Measured active power / average apparent power, over the same window.
+
+    The true power factor (harmonics included), not cos phi; shown as a
+    ratio between 0 and 1. On three-phase meters it uses the total of all
+    phases.
+    """
+
+    _attr_name = "Facteur de puissance"
+    _attr_native_unit_of_measurement = None
+    _attr_device_class = SensorDeviceClass.POWER_FACTOR
+    _attr_icon = "mdi:angle-acute"
+
+    def __init__(self, entry, mqtt, window: ActivePowerWindow):
+        super().__init__(entry, mqtt, window)
+        self._attr_unique_id = f"{entry.entry_id}_power_factor"
+        self._attr_extra_state_attributes = {"window_seconds": window.window}
+
+    @property
+    def available(self):
+        return self._mqtt.online is not False and self._window.power_factor is not None
+
+    @property
+    def native_value(self):
+        return self._window.power_factor
 
 
 class MQTTDailySensor(WiFiTICEntity, RestoreEntity, SensorEntity):

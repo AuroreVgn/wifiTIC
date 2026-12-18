@@ -2,6 +2,7 @@
 
 ## Non publiée
 
+- **Puissance soutirée mesurée** (W) et **facteur de puissance**, calculés à partir de la progression de l'index d'énergie sur 2 minutes, en complément de la puissance estimée (`VA × 0,95`).
 - Carte : les index tarifaires s'affichent quel que soit le contrat (Base, HP/HC, Tempo…) et le nom des entités ; seuls les index Zen Flex aux noms par défaut étaient trouvés. Les capteurs d'index portent leur numéro dans l'attribut `tariff_index`.
 
 ## 0.0.5 — 2026-12-18
