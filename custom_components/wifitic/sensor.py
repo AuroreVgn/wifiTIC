@@ -1,20 +1,22 @@
 from __future__ import annotations
 from dataclasses import dataclass
+import re
 from homeassistant.util import dt as dt_util
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.core import callback
 from typing import Callable, Any
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
-from homeassistant.const import UnitOfElectricCurrent, UnitOfElectricPotential, UnitOfEnergy, UnitOfPower
+from homeassistant.const import PERCENTAGE, UnitOfElectricCurrent, UnitOfElectricPotential, UnitOfEnergy, UnitOfPower
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .entity import WiFiTICEntity
 from .const import DATA_MQTT, DATA_COORDINATOR
+from .phases import TOLERATED_USAGE, imbalance_basis, is_three_phase, phase_usages, max_current, mean_voltage, phase_count, phase_imbalance, phase_value, subscription_usage, subscription_usage_detail, total_apparent_power
 
 @dataclass(frozen=True)
 class Desc:
-    key: str; name: str; fn: Callable[[dict], Any]; unit: str | None = None; device_class: SensorDeviceClass | None = None; state_class: SensorStateClass | None = None; category: EntityCategory | None = None
+    key: str; name: str; fn: Callable[[dict], Any]; unit: str | None = None; device_class: SensorDeviceClass | None = None; state_class: SensorStateClass | None = None; category: EntityCategory | None = None; enabled_default: bool = True
 
 def path(*parts):
     def get(data):
@@ -55,11 +57,62 @@ def tariff_icon(period):
 
 MQTT_ONLY_KEYS = frozenset({"apparent_power", "estimated_import_power", "current", "voltage", "injected_power", "production_index", "consumption_today", "production_today", "tariff_period", "supplier_today", "supplier_tomorrow"})
 
+# How each combined sensor merges phases; shown as a fixed attribute on
+# three-phase meters so the value is not mistaken for a single phase.
+PHASE_AGGREGATION = {"apparent_power": "sum", "estimated_import_power": "sum", "current": "max", "voltage": "mean"}
+
+# Per-phase sensors: (key prefix, payload field, name, unit, device class).
+PHASE_FIELDS = (
+    ("apparent_power", "app", "Puissance apparente phase {n}", "VA", SensorDeviceClass.APPARENT_POWER),
+    ("current", "iinst", "Intensité phase {n}", UnitOfElectricCurrent.AMPERE, SensorDeviceClass.CURRENT),
+    ("voltage", "voltage", "Tension phase {n}", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE),
+)
+PHASE_KEY = re.compile(r"_l[1-3]$")
+
+
+def phase_descs(data) -> list[Desc]:
+    """Per-phase sensors a three-phase payload can feed; none for single-phase.
+
+    A field the meter does not send (per-phase power and voltage in historic
+    mode) gets no entity. They update about every second, so they are
+    disabled by default: users who diagnose phases enable them.
+    """
+    if not is_three_phase(data):
+        return []
+    descs = []
+    for index in range(phase_count(data)):
+        for prefix, field, name, unit, device_class in PHASE_FIELDS:
+            if phase_value(data, field, index) is not None:
+                descs.append(Desc(
+                    f"{prefix}_l{index + 1}", name.format(n=index + 1),
+                    lambda data, field=field, index=index: phase_value(data, field, index),
+                    unit, device_class, SensorStateClass.MEASUREMENT, enabled_default=False,
+                ))
+    # One summary value, enabled by default, for users who will not look at
+    # each phase.
+    if imbalance_basis(data) is not None:
+        descs.append(Desc("phase_imbalance", "Déséquilibre entre phases", phase_imbalance,
+                          PERCENTAGE, None, SensorStateClass.MEASUREMENT))
+    # Each phase is limited to its share of the subscription: the most
+    # loaded one is what trips the meter, whatever the total.
+    if subscription_usage(data) is not None:
+        descs.append(Desc("subscription_usage", "Utilisation de la puissance souscrite", subscription_usage,
+                          PERCENTAGE, None, SensorStateClass.MEASUREMENT))
+    return descs
+
+
+def is_mqtt_only(key: str) -> bool:
+    """Live values read from MQTT only, never from the 5-minute REST poll."""
+    return key in MQTT_ONLY_KEYS or key.startswith("index_") or key in ("phase_imbalance", "subscription_usage") or PHASE_KEY.search(key) is not None
+
+
 DESCS = [
- Desc("apparent_power","Puissance apparente soutirée",path("consumption","phases",0,"app"),"VA",SensorDeviceClass.APPARENT_POWER,SensorStateClass.MEASUREMENT),
- Desc("estimated_import_power","Puissance soutirée du réseau (estimée)",lambda data: round(value * 0.95) if (value := path("consumption","phases",0,"app")(data)) is not None else None,UnitOfPower.WATT,SensorDeviceClass.POWER,SensorStateClass.MEASUREMENT),
- Desc("current","Intensité instantanée",path("consumption","phases",0,"iinst"),UnitOfElectricCurrent.AMPERE,SensorDeviceClass.CURRENT,SensorStateClass.MEASUREMENT),
- Desc("voltage","Tension réseau",path("counter","phases",0,"voltage"),UnitOfElectricPotential.VOLT,SensorDeviceClass.VOLTAGE,SensorStateClass.MEASUREMENT),
+ # On a three-phase meter these combine all phases (see phases.py); with a
+ # single phase they are that phase's value, as before.
+ Desc("apparent_power","Puissance apparente soutirée",total_apparent_power,"VA",SensorDeviceClass.APPARENT_POWER,SensorStateClass.MEASUREMENT),
+ Desc("estimated_import_power","Puissance soutirée du réseau (estimée)",lambda data: round(value * 0.95) if (value := total_apparent_power(data)) is not None else None,UnitOfPower.WATT,SensorDeviceClass.POWER,SensorStateClass.MEASUREMENT),
+ Desc("current","Intensité instantanée",max_current,UnitOfElectricCurrent.AMPERE,SensorDeviceClass.CURRENT,SensorStateClass.MEASUREMENT),
+ Desc("voltage","Tension réseau",mean_voltage,UnitOfElectricPotential.VOLT,SensorDeviceClass.VOLTAGE,SensorStateClass.MEASUREMENT),
  Desc("injected_power","Puissance injectée sur le réseau",path("production","pprod"),UnitOfPower.WATT,SensorDeviceClass.POWER,SensorStateClass.MEASUREMENT),
  Desc("production_index","Index énergie injectée au réseau",path("production","counter"),UnitOfEnergy.WATT_HOUR,SensorDeviceClass.ENERGY,SensorStateClass.TOTAL_INCREASING),
  Desc("tariff_period","Période tarifaire",path("consumption","runningPeriod")),
@@ -75,6 +128,9 @@ FALLBACK_INDEX_COUNT = 4
 async def async_setup_entry(hass, entry, async_add_entities):
     store=hass.data["wifitic"][entry.entry_id]; mqtt=store[DATA_MQTT]; coord=store[DATA_COORDINATOR]
     entities=[MQTTSensor(entry,mqtt,coord,d) for d in DESCS]
+    phases=PhaseSensors(entry,mqtt,coord,async_add_entities)
+    entities += phases.new_entities((coord.data or {}).get("teleinfo") or {}) + phases.new_entities(mqtt.data)
+    entry.async_on_unload(mqtt.add_listener(phases.on_mqtt))
     periods=(coord.data or {}).get("periods",{}).get("periods",[])
     # One index sensor per contract period (Base: 1, HP/HC: 2, Tempo: 6...).
     # Only when neither the periods nor the counters are known yet, fall
@@ -88,19 +144,45 @@ async def async_setup_entry(hass, entry, async_add_entities):
     entities += [RESTSensor(entry,mqtt,coord,"crc_ok","Trames TIC valides",lambda d:d.get("debug",{}).get("crcOk"),True), RESTSensor(entry,mqtt,coord,"crc_error","Erreurs de transmission TIC (CRC)",lambda d:d.get("debug",{}).get("crcError"),True)]
     async_add_entities(entities)
 
+class PhaseSensors:
+    """Create per-phase sensors once a payload shows a three-phase meter.
+
+    REST usually tells at setup; if it did not (REST down, older firmware),
+    the first three-phase MQTT message adds them.
+    """
+
+    def __init__(self, entry, mqtt, coord, async_add_entities):
+        self._entry, self._mqtt, self._coord = entry, mqtt, coord
+        self._add = async_add_entities
+        self._known: set[str] = set()
+
+    def new_entities(self, data) -> list:
+        entities = []
+        for desc in phase_descs(data):
+            if desc.key not in self._known:
+                self._known.add(desc.key)
+                entities.append(MQTTSensor(self._entry, self._mqtt, self._coord, desc))
+        return entities
+
+    @callback
+    def on_mqtt(self):
+        if entities := self.new_entities(self._mqtt.data):
+            self._add(entities)
+
+
 class MQTTSensor(WiFiTICEntity, SensorEntity):
     def __init__(self,entry,mqtt,coord,desc):
-        WiFiTICEntity.__init__(self,entry,mqtt); self.coord=coord; self.d=desc; self._attr_unique_id=f"{entry.entry_id}_{desc.key}"; self._attr_name=desc.name; self._attr_native_unit_of_measurement=desc.unit; self._attr_device_class=desc.device_class; self._attr_state_class=desc.state_class
+        WiFiTICEntity.__init__(self,entry,mqtt); self.coord=coord; self.d=desc; self._attr_unique_id=f"{entry.entry_id}_{desc.key}"; self._attr_name=desc.name; self._attr_native_unit_of_measurement=desc.unit; self._attr_device_class=desc.device_class; self._attr_state_class=desc.state_class; self._attr_entity_registry_enabled_default=desc.enabled_default
     @property
     def available(self):
-        if self.d.key in MQTT_ONLY_KEYS or self.d.key.startswith("index_"):
+        if is_mqtt_only(self.d.key):
             return self._mqtt.online is not False and self.d.fn(self._mqtt.data) is not None
         return self.coord.last_update_success and (self.d.fn(self._mqtt.data) is not None or self.d.fn((self.coord.data or {}).get("teleinfo") or {}) is not None)
 
     @property
     def native_value(self):
         value = self.d.fn(self._mqtt.data)
-        if value is not None or self.d.key in MQTT_ONLY_KEYS or self.d.key.startswith("index_"):
+        if value is not None or is_mqtt_only(self.d.key):
             return value
         return self.d.fn((self.coord.data or {}).get("teleinfo") or {})
     @property
@@ -119,17 +201,34 @@ class MQTTSensor(WiFiTICEntity, SensorEntity):
             "tic_state": "mdi:check-network-outline",
             "subscribed_power": "mdi:home-lightning-bolt-outline",
             "cutoff_power": "mdi:alert-outline",
+            "phase_imbalance": "mdi:scale-unbalanced",
+            "subscription_usage": "mdi:gauge",
         }
-        return icons.get(self.d.key)
+        return icons.get(PHASE_KEY.sub("", self.d.key))
 
     @property
     def extra_state_attributes(self):
         if self.d.key in ("supplier_today", "supplier_tomorrow"):
             value = self.native_value
             return {"raw_supplier_code": value, "linky_tic_field": "NJOURF" if self.d.key == "supplier_today" else "NJOURF+1", "interpretation": f"Profil {value}" if value is not None else "Profil indisponible"}
+        attributes = {}
+        if self.d.key == "subscription_usage" and (detail := subscription_usage_detail(self._mqtt.data)):
+            usage, phase, basis = detail
+            attributes |= {
+                "phase": phase,
+                "phases_usage": phase_usages(self._mqtt.data)[0],
+                "basis": basis,
+                "tolerated_usage": TOLERATED_USAGE,
+                "zone": "normal" if usage <= 100 else "tolerated" if usage <= TOLERATED_USAGE else "cut_possible",
+            }
+        if self.d.key == "phase_imbalance":
+            basis = imbalance_basis(self._mqtt.data)
+            attributes["basis"] = {"app": "apparent_power", "iinst": "current"}.get(basis)
         if self.d.key == "estimated_import_power":
-            return {"estimated_power_factor": 0.95, "estimated": True}
-        return None
+            attributes |= {"estimated_power_factor": 0.95, "estimated": True}
+        if self.d.key in PHASE_AGGREGATION and is_three_phase(self._mqtt.data):
+            attributes["phase_aggregation"] = PHASE_AGGREGATION[self.d.key]
+        return attributes or None
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()

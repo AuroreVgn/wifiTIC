@@ -1,0 +1,47 @@
+{
+  "time": "2026-12-09T22:36:00+0100",
+  "consumption": {
+    "period": 0,
+    "phases": [
+      {
+        "iinst": 2,
+        "imax": 30
+      },
+      {
+        "iinst": 3,
+        "imax": 30
+      },
+      {
+        "iinst": 2,
+        "imax": 30
+      }
+    ],
+    "runningPeriod": "Toutes heures",
+    "counters": [
+      {
+        "value": 43414123
+      }
+    ],
+    "relay": {
+      "r1": false,
+      "r2": false,
+      "r3": false,
+      "r4": false,
+      "r5": false,
+      "r6": false,
+      "r7": false,
+      "r8": false
+    },
+    "currentDaySupplier": 0,
+    "nextDaySupplier": 0,
+    "papp_g": 1550
+  },
+  "counter": {
+    "modulation": 1,
+    "state": "ok",
+    "id": "000000000000",
+    "contract": 1,
+    "type": 2,
+    "isous": 15
+  }
+}

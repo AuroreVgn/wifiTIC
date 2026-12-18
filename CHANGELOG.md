@@ -2,6 +2,10 @@
 
 ## Non publiée
 
+- **Utilisation de la puissance souscrite** (%) sur les compteurs triphasés : charge de la phase la plus chargée par rapport à sa part de l'abonnement, avec la zone (normale, dépassement toléré jusqu'à 130 %, coupure possible au-delà). Activé par défaut.
+- **Déséquilibre entre phases** (%) sur les compteurs triphasés : écart maximal d'une phase à la moyenne, calculé sur la puissance apparente, ou sur l'intensité en mode historique (attribut `basis`). Activé par défaut.
+- **Capteurs par phase** sur les compteurs triphasés : puissance apparente, intensité et tension de chaque phase, selon ce que le compteur transmet (intensité seule en mode historique). Ils sont créés désactivés : les activer dans les paramètres de l'entité pour suivre l'équilibre des phases.
+- **Compteurs triphasés** : la puissance apparente, la puissance soutirée estimée, l'intensité et la tension couvrent désormais les trois phases (somme des puissances, intensité de la phase la plus chargée, tension moyenne) au lieu de la seule phase 1. Rien ne change pour un compteur monophasé.
 - **Diagnostics** téléchargeables depuis le menu de l'intégration, avec les données REST et MQTT reçues ; mots de passe, adresses réseau et numéro du compteur masqués.
 - **Reconfigurer** : l'adresse, les identifiants REST et le topic MQTT peuvent être modifiés sans supprimer l'intégration ; les entités et leur historique sont conservés.
 - Un capteur d'index est créé par période du contrat (un seul en Base) au lieu de quatre au minimum. Les capteurs d'index inutilisés déjà créés apparaissent comme « non fournis » : ils peuvent être supprimés depuis les paramètres de l'entité.
