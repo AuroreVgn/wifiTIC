@@ -1,9 +1,10 @@
 # Historique des versions
 
-## Non publiée
+## 0.0.6 — 2026-12-18
 
-- **Puissance soutirée mesurée** (W) et **facteur de puissance**, calculés à partir de la progression de l'index d'énergie sur 2 minutes, en complément de la puissance estimée (`VA × 0,95`).
-- Carte : les index tarifaires s'affichent quel que soit le contrat (Base, HP/HC, Tempo…) et le nom des entités ; seuls les index Zen Flex aux noms par défaut étaient trouvés. Les capteurs d'index portent leur numéro dans l'attribut `tariff_index`.
+- **Carte – index tarifaires** : les index sont désormais détectés quel que soit le contrat (Base, HP/HC, Tempo, Zen Flex…) et indépendamment du nom des entités. Chaque capteur d'index expose son numéro dans l'attribut `tariff_index`, utilisé par la carte pour retrouver le bon capteur.
+- **Puissance soutirée mesurée** (W) : nouveau capteur calculé à partir de la progression de l'index d'énergie active sur une fenêtre glissante de deux minutes. Il complète la puissance estimée (`VA × 0,95`) et reflète l'énergie réellement comptabilisée par le compteur. Il s'agit d'une moyenne sur la fenêtre, pas d'une mesure instantanée ; sa résolution est de 30 W et il est indisponible pendant les deux premières minutes après le démarrage.
+- **Facteur de puissance** : nouveau capteur calculé en comparant la puissance active mesurée à la puissance apparente moyenne sur la même fenêtre. Il représente le facteur de puissance réel (harmoniques incluses), et non le seul cosinus phi.
 
 ## 0.0.5 — 2026-12-18
 
@@ -34,5 +35,5 @@
 - Conservation des capteurs REST et MQTT de la version 1.0.45.
 - Conservation de la fusion native injection/soutirage et de sa prévisualisation.
 - Retrait des deux services redondants `import_history` et `merge_native_consumption_history`.
-- Ajout de la documentation d’installation et des avertissements sur Recorder.
+- Ajout de la documentation d'installation et des avertissements sur Recorder.
 - Nettoyage des caches Python et des fichiers de développement.
