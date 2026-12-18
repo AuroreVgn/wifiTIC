@@ -68,6 +68,34 @@ const FIELD_ALIASES = {
 
 const norm = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Index sensors are named after the contract's periods (Toutes heures,
+// Heures creuses...), so they are found by the number they expose.
+const indexEntity = (states, number) => {
+  const found=Object.keys(states).filter(id=>id.startsWith('sensor.')&&states[id].attributes?.tariff_index===number);
+  return found.length===1?found[0]:null;
+};
+
+// The entity for a card field when the configuration does not name one, or
+// null. Shared by the card and its editor, so the editor shows what the card
+// uses.
+const detectEntity = (states, key) => {
+  const tariffIndex=/^index_(\d+)$/.exec(key);
+  if(tariffIndex){const found=indexEntity(states,Number(tariffIndex[1]));if(found)return found;}
+  const fallback=DEFAULT_ENTITIES[key];
+  if(fallback && states[fallback]) return fallback;
+  const names=[FIELD_NAMES[key],...(FIELD_ALIASES[key]||[])].filter(Boolean).map(norm);
+  const candidates=Object.keys(states).filter(id => {
+    const relay=key.startsWith('relay_');
+    if(!id.startsWith(relay?'binary_sensor.':'sensor.'))return false;
+    const label=norm(states[id].attributes?.friendly_name);
+    const slug=norm(id.replace(/_/g,' '));
+    // Avoid selecting similarly named sensors from unrelated integrations.
+    if(!label.includes('wifitic')&&!slug.includes('wifitic'))return false;
+    return names.some(wanted=>label.includes(wanted)||slug.includes(wanted));
+  });
+  return candidates.length===1?candidates[0]:null;
+};
 const tariffIcon = p => { const s=norm(p); return s.includes('creuse')?'mdi:moon-waning-crescent':s.includes('pleine')?'mdi:white-balance-sunny':'mdi:calendar-clock'; };
 const indexLabel = (label, contract) => {
   const short = String(label || '').replace(/^WiFiTIC(?:\s*[-–—:]\s*|\s+)/i, '').replace(/^Index\s+énergie\s+soutirée\s*[-–—:]\s*/i, '').trim();
@@ -82,22 +110,9 @@ class WiFiTICEnergyCard extends HTMLElement {
   static getConfigElement(){return document.createElement('wifitic-energy-card-editor');}
   static getStubConfig(){return {type:'custom:wifitic-energy-card',title:'WiFiTIC — Électricité',mode:'detailed',show_graph:true,power_display:'tiles',power_gauge_max:6000};}
   entity(key){
-    const states=this._hass?.states||{};
     // Explicit user selections always win, including an unavailable entity.
     if(this._config[key]) return this._config[key];
-    const fallback=DEFAULT_ENTITIES[key];
-    if(fallback && states[fallback]) return fallback;
-    const names=[FIELD_NAMES[key],...(FIELD_ALIASES[key]||[])].filter(Boolean).map(norm);
-    const candidates=Object.keys(states).filter(id => {
-      const relay=key.startsWith('relay_');
-      if(!id.startsWith(relay?'binary_sensor.':'sensor.'))return false;
-      const label=norm(states[id].attributes?.friendly_name);
-      const slug=norm(id.replace(/_/g,' '));
-      // Avoid selecting similarly named sensors from unrelated integrations.
-      if(!label.includes('wifitic')&&!slug.includes('wifitic'))return false;
-      return names.some(wanted=>label.includes(wanted)||slug.includes(wanted));
-    });
-    return candidates.length===1?candidates[0]:(fallback||null);
+    return detectEntity(this._hass?.states||{},key)||DEFAULT_ENTITIES[key]||null;
   }
   state(key){return this._hass?.states?.[this.entity(key)]||null;}
   value(key){const s=this.state(key);return s&&!['unknown','unavailable'].includes(s.state)?s.state:null;}
@@ -135,7 +150,7 @@ class WiFiTICEnergyCard extends HTMLElement {
     const powerTiles=this._config.power_display==='gauges'
       ? gauge('Puissance soutirée','import_power',`Apparente : ${this.fmt('apparent_power','VA')} · Coefficient : 0,95`,'import')+gauge('Puissance injectée','export_power','Export vers le réseau','export')
       : tile('Puissance soutirée',this.fmt('import_power','W'),`Apparente : ${this.fmt('apparent_power','VA')} · Coefficient : 0,95`,'import')+tile('Puissance injectée',this.fmt('export_power','W'),'Export vers le réseau','export');
-    const more=compact?'':`${this._config.show_graph===false?'':`<section><div class="section-title">Puissance instantanée <small>Historique depuis l’ouverture de la carte, max. 1 h</small></div>${this.graph()}<div class="legend"><span>● Puissance soutirée (W)</span><span>● Puissance injectée</span></div></section>`}<section><div class="section-title">Index tarifaires</div><div class="indexes">${[1,2,3,4,5,6].filter(i=>this.state('index_'+i)).map(i=>`<div><span>${esc(indexLabel(this.state('index_'+i)?.attributes?.friendly_name||'Index '+i,this.value('contract_name')))}</span><strong>${this.fmt('index_'+i,'kWh',1000,2)}</strong></div>`).join('')}</div></section><section><div class="section-title">Mesures et diagnostic</div><div class="indexes"><div><span>Intensité</span><strong>${this.fmt('current','A')}</strong></div><div><span>Tension</span><strong>${this.fmt('voltage','V')}</strong></div><div><span>État TIC</span><strong>${esc(this.value('tic_state')||'—')}</strong></div><div><span>Contrat</span><strong>${esc(this.value('contract_name')||'—')}</strong></div><div><span>Période fournisseur actuelle</span><strong>${esc(this.value('supplier_today')??'—')}</strong></div><div><span>Période fournisseur demain</span><strong>${esc(this.value('supplier_tomorrow')??'—')}</strong></div></div></section>${this.relaySection()}`;
+    const more=compact?'':`${this._config.show_graph===false?'':`<section><div class="section-title">Puissance instantanée <small>Historique depuis l’ouverture de la carte, max. 1 h</small></div>${this.graph()}<div class="legend"><span>● Puissance soutirée (W)</span><span>● Puissance injectée</span></div></section>`}<section><div class="section-title">Index tarifaires</div><div class="indexes">${Array.from({length:10},(_,i)=>i+1).filter(i=>this.state('index_'+i)).map(i=>`<div><span>${esc(indexLabel(this.state('index_'+i)?.attributes?.friendly_name||'Index '+i,this.value('contract_name')))}</span><strong>${this.fmt('index_'+i,'kWh',1000,2)}</strong></div>`).join('')}</div></section><section><div class="section-title">Mesures et diagnostic</div><div class="indexes"><div><span>Intensité</span><strong>${this.fmt('current','A')}</strong></div><div><span>Tension</span><strong>${this.fmt('voltage','V')}</strong></div><div><span>État TIC</span><strong>${esc(this.value('tic_state')||'—')}</strong></div><div><span>Contrat</span><strong>${esc(this.value('contract_name')||'—')}</strong></div><div><span>Période fournisseur actuelle</span><strong>${esc(this.value('supplier_today')??'—')}</strong></div><div><span>Période fournisseur demain</span><strong>${esc(this.value('supplier_tomorrow')??'—')}</strong></div></div></section>${this.relaySection()}`;
     const markup=`<style>:host{display:block;color:var(--primary-text-color);font-family:var(--paper-font-body1_-_font-family,inherit)}ha-card{padding:18px;border-radius:var(--ha-card-border-radius,14px);overflow:hidden}.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.title{font-size:18px;font-weight:650}.pill{font-size:12px;padding:5px 10px;border-radius:20px;background:var(--secondary-background-color);text-align:right}.tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{background:var(--secondary-background-color);padding:14px;border-radius:12px;min-width:0}.label,.sub{font-size:12px;color:var(--secondary-text-color)}.value{font-size:24px;font-weight:700;margin:5px 0;white-space:nowrap}.gauge-layout{display:flex;align-items:center;gap:10px;min-width:0}.gauge{width:clamp(96px,50%,150px);flex:none}.gauge svg{width:100%;height:auto;aspect-ratio:1;background:none;border-radius:0;overflow:visible}.gauge-number{font-size:24px;font-weight:700;fill:var(--primary-text-color)}.gauge-unit{font-size:12px;font-weight:600;fill:var(--secondary-text-color)}.gauge-info{min-width:0;flex:1}.gauge-label{font-size:13px;font-weight:650}.gauge-reading{font-size:12px;font-weight:600;margin-top:5px}.gauge-range{font-size:10px;color:var(--secondary-text-color);margin-top:5px}.gauge-tile .sub{margin-top:6px}@media(max-width:540px){.gauge-layout{flex-direction:column;gap:2px}.gauge{width:min(100%,125px)}.gauge-info{text-align:center}.gauge-label{font-size:12px}.gauge-reading{font-size:11px}}.import{--gauge-color:#dc932c}.export{--gauge-color:#e6ad23}.import .value{color:#dc932c}.export .value{color:#e6ad23}section{margin-top:20px}.section-title{font-weight:650;margin-bottom:10px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px}.section-title small{font-weight:400;color:var(--secondary-text-color);font-size:11px}svg{width:100%;height:130px;display:block;background:var(--secondary-background-color);border-radius:9px}.legend{display:flex;gap:20px;font-size:12px;margin-top:6px;color:var(--secondary-text-color)}.legend span:first-child{color:#dc932c}.legend span:last-child{color:#269e8c}.indexes>div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--divider-color);padding:8px 0;font-size:13px}.indexes span{min-width:0;overflow-wrap:anywhere;color:var(--secondary-text-color)}.indexes strong{text-align:right;white-space:nowrap}.empty{padding:25px 12px;text-align:center;font-size:12px;color:var(--secondary-text-color);background:var(--secondary-background-color);border-radius:9px}.foot{margin-top:12px;font-size:11px;color:var(--secondary-text-color)}@media(max-width:370px){.value{font-size:19px}.tile{padding:10px}}</style><ha-card><div class="top"><div class="title">${esc(this._config.title)}</div><div class="pill"><ha-icon icon="${tariffIcon(period)}" style="--mdc-icon-size:18px;vertical-align:middle;margin-right:5px"></ha-icon>${esc(period)}</div></div><div class="tiles">${powerTiles}${tile('Énergie soutirée aujourd’hui',this.fmt('consumption_today','kWh',1000,2),'Depuis minuit')}${tile('Énergie injectée aujourd’hui',this.fmt('production_today','kWh',1000,2),'Depuis minuit')}</div>${more}<div class="foot">Mesures MQTT · Soutirage en W calculé à partir des VA (coefficient indicatif : 0,95)</div></ha-card>`;
     if(!this._cardMounted){
       this.shadowRoot.innerHTML=markup;
@@ -211,17 +226,9 @@ class WiFiTICEnergyCardEditor extends HTMLElement{
       detail:{config:next},bubbles:true,composed:true
     }));
   }
+  // The entity the card uses when none is chosen, shown in the picker.
   findDefaultEntity(key){
-    const states=this._hass?.states||{};
-    const fallback=DEFAULT_ENTITIES[key];
-    if(fallback && states[fallback])return fallback;
-    const names=[FIELD_NAMES[key],...(FIELD_ALIASES[key]||[])].filter(Boolean).map(norm);
-    const matches=Object.keys(states).filter(id=>{
-      if(!id.startsWith(key.startsWith('relay_')?'binary_sensor.':'sensor.'))return false;
-      const label=norm(states[id].attributes?.friendly_name),slug=norm(id.replace(/_/g,' '));
-      return (label.includes('wifitic')||slug.includes('wifitic')) && names.some(n=>label.includes(n)||slug.includes(n));
-    });
-    return matches.length===1?matches[0]:'';
+    return detectEntity(this._hass?.states||{},key)||'';
   }
   syncConfig(){
     this._suppress=true;

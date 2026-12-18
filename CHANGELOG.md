@@ -1,5 +1,9 @@
 # Historique des versions
 
+## Non publiée
+
+- Carte : les index tarifaires s'affichent quel que soit le contrat (Base, HP/HC, Tempo…) et le nom des entités ; seuls les index Zen Flex aux noms par défaut étaient trouvés. Les capteurs d'index portent leur numéro dans l'attribut `tariff_index`.
+
 ## 0.0.5 — 2026-12-18
 
 - **Utilisation de la puissance souscrite** (%) sur les compteurs triphasés : charge de la phase la plus chargée par rapport à sa part de l'abonnement, avec la zone (normale, dépassement toléré jusqu'à 130 %, coupure possible au-delà). Activé par défaut.
