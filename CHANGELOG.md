@@ -1,6 +1,6 @@
 # Historique des versions
 
-## Non publiée
+## 0.0.6 — 2026-12-18
 
 - Carte : le graphique des puissances a une échelle (lignes de repère en W ou kW) et indique l'heure de début et de fin.
 - **Puissance souscrite au contrat** disponible en mode historique, déduite de l'intensité souscrite (`isous`) : la jauge et la ligne d'utilisation de la carte fonctionnent aussi dans ce mode.
@@ -10,8 +10,6 @@
 - Carte : les jauges occupent toute la largeur de leur tuile, avec les textes en dessous, pour rester lisibles sur deux colonnes ; le texte orange est assombri pour rester lisible en thème clair.
 - Carte, compteurs triphasés : le dépassement signalé par la jauge de soutirage est celui de la phase la plus chargée, et un anneau numéroté par phase montre la charge de chacune.
 - Carte : la jauge de soutirage est graduée d'après la puissance souscrite (jusqu'à 150 %) au lieu d'un maximum fixe de 6 000 W, avec un repère, une zone de dépassement toléré jusqu'à 130 % et une zone de coupure possible au-delà.
-
-## 0.0.6 — 2026-12-18
 
 - **Carte – index tarifaires** : les index sont désormais détectés quel que soit le contrat (Base, HP/HC, Tempo, Zen Flex…) et indépendamment du nom des entités. Chaque capteur d'index expose son numéro dans l'attribut `tariff_index`, utilisé par la carte pour retrouver le bon capteur.
 - **Puissance soutirée mesurée** (W) : nouveau capteur calculé à partir de la progression de l'index d'énergie active sur une fenêtre glissante de deux minutes. Il complète la puissance estimée (`VA × 0,95`) et reflète l'énergie réellement comptabilisée par le compteur. Il s'agit d'une moyenne sur la fenêtre, pas d'une mesure instantanée ; sa résolution est de 30 W et il est indisponible pendant les deux premières minutes après le démarrage.
