@@ -2,6 +2,7 @@
 
 ## Non publiée
 
+- Un capteur d'index est créé par période du contrat (un seul en Base) au lieu de quatre au minimum. Les capteurs d'index inutilisés déjà créés apparaissent comme « non fournis » : ils peuvent être supprimés depuis les paramètres de l'entité.
 - Carte : l'adresse de la ressource Lovelace comporte la version de la carte, pour que les navigateurs et l'application compagnon chargent la nouvelle carte après une mise à jour au lieu de garder l'ancienne en cache.
 - Prévisualisation de l'historique : tous les index sont pris en compte, au-delà des six premiers (contrats personnalisés jusqu'à dix index).
 - Fusion de l'historique : l'écriture (`confirm_write: true`) échouait sur les versions récentes de Home Assistant (« Statistics metadata must specify mean_type »), après avoir déjà décalé les sommes existantes. L'historique est désormais importé avant tout décalage.

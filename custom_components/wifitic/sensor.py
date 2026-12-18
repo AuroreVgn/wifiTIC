@@ -70,11 +70,18 @@ DESCS = [
  Desc("supplier_tomorrow","Profil tarifaire fournisseur demain",path("consumption","nextDaySupplier")),
 ]
 
+FALLBACK_INDEX_COUNT = 4
+
 async def async_setup_entry(hass, entry, async_add_entities):
     store=hass.data["wifitic"][entry.entry_id]; mqtt=store[DATA_MQTT]; coord=store[DATA_COORDINATOR]
     entities=[MQTTSensor(entry,mqtt,coord,d) for d in DESCS]
     periods=(coord.data or {}).get("periods",{}).get("periods",[])
-    count=max(4, len(periods), len(mqtt.data.get("consumption",{}).get("counters",[])))
+    # One index sensor per contract period (Base: 1, HP/HC: 2, Tempo: 6...).
+    # Only when neither the periods nor the counters are known yet, fall
+    # back to 4 so that the usual contracts still get their sensors. MQTT data
+    # may not have arrived yet: the REST payload gives the counters too.
+    counters=max(len(consumption_counters(source) or []) for source in (mqtt.data, (coord.data or {}).get("teleinfo") or {}))
+    count=max(len(periods), counters) or FALLBACK_INDEX_COUNT
     for i in range(count): entities.append(IndexSensor(entry,mqtt,coord,i,periods[i] if i < len(periods) else f"Index {i+1}"))
     entities += [MQTTDailySensor(entry,mqtt,"consumption_today","Énergie soutirée aujourd'hui",consumption_total,consumption_counter_count), MQTTDailySensor(entry,mqtt,"production_today","Énergie injectée aujourd'hui",path("production", "counter"))]
     entities += [ContractRESTSensor(entry,mqtt,coord)]
