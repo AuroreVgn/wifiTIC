@@ -68,6 +68,34 @@ const FIELD_ALIASES = {
 
 const norm = s => String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// Index sensors are named after the contract's periods (Toutes heures,
+// Heures creuses...), so they are found by the number they expose.
+const indexEntity = (states, number) => {
+  const found=Object.keys(states).filter(id=>id.startsWith('sensor.')&&states[id].attributes?.tariff_index===number);
+  return found.length===1?found[0]:null;
+};
+
+// The entity for a card field when the configuration does not name one, or
+// null. Shared by the card and its editor, so the editor shows what the card
+// uses.
+const detectEntity = (states, key) => {
+  const tariffIndex=/^index_(\d+)$/.exec(key);
+  if(tariffIndex){const found=indexEntity(states,Number(tariffIndex[1]));if(found)return found;}
+  const fallback=DEFAULT_ENTITIES[key];
+  if(fallback && states[fallback]) return fallback;
+  const names=[FIELD_NAMES[key],...(FIELD_ALIASES[key]||[])].filter(Boolean).map(norm);
+  const candidates=Object.keys(states).filter(id => {
+    const relay=key.startsWith('relay_');
+    if(!id.startsWith(relay?'binary_sensor.':'sensor.'))return false;
+    const label=norm(states[id].attributes?.friendly_name);
+    const slug=norm(id.replace(/_/g,' '));
+    // Avoid selecting similarly named sensors from unrelated integrations.
+    if(!label.includes('wifitic')&&!slug.includes('wifitic'))return false;
+    return names.some(wanted=>label.includes(wanted)||slug.includes(wanted));
+  });
+  return candidates.length===1?candidates[0]:null;
+};
 const tariffIcon = p => { const s=norm(p); return s.includes('creuse')?'mdi:moon-waning-crescent':s.includes('pleine')?'mdi:white-balance-sunny':'mdi:calendar-clock'; };
 const indexLabel = (label, contract) => {
   const short = String(label || '').replace(/^WiFiTIC(?:\s*[-–—:]\s*|\s+)/i, '').replace(/^Index\s+énergie\s+soutirée\s*[-–—:]\s*/i, '').trim();
@@ -82,31 +110,9 @@ class WiFiTICEnergyCard extends HTMLElement {
   static getConfigElement(){return document.createElement('wifitic-energy-card-editor');}
   static getStubConfig(){return {type:'custom:wifitic-energy-card',title:'WiFiTIC — Électricité',mode:'detailed',show_graph:true,power_display:'tiles',power_gauge_max:6000};}
   entity(key){
-    const states=this._hass?.states||{};
     // Explicit user selections always win, including an unavailable entity.
     if(this._config[key]) return this._config[key];
-    const tariffIndex=/^index_(\d+)$/.exec(key);
-    if(tariffIndex){const found=this.indexEntity(Number(tariffIndex[1]));if(found)return found;}
-    const fallback=DEFAULT_ENTITIES[key];
-    if(fallback && states[fallback]) return fallback;
-    const names=[FIELD_NAMES[key],...(FIELD_ALIASES[key]||[])].filter(Boolean).map(norm);
-    const candidates=Object.keys(states).filter(id => {
-      const relay=key.startsWith('relay_');
-      if(!id.startsWith(relay?'binary_sensor.':'sensor.'))return false;
-      const label=norm(states[id].attributes?.friendly_name);
-      const slug=norm(id.replace(/_/g,' '));
-      // Avoid selecting similarly named sensors from unrelated integrations.
-      if(!label.includes('wifitic')&&!slug.includes('wifitic'))return false;
-      return names.some(wanted=>label.includes(wanted)||slug.includes(wanted));
-    });
-    return candidates.length===1?candidates[0]:(fallback||null);
-  }
-  // Index sensors are named after the contract's periods (Toutes heures,
-  // Heures creuses...), so they are found by the number they expose.
-  indexEntity(number){
-    const states=this._hass?.states||{};
-    const found=Object.keys(states).filter(id=>id.startsWith('sensor.')&&states[id].attributes?.tariff_index===number);
-    return found.length===1?found[0]:null;
+    return detectEntity(this._hass?.states||{},key)||DEFAULT_ENTITIES[key]||null;
   }
   state(key){return this._hass?.states?.[this.entity(key)]||null;}
   value(key){const s=this.state(key);return s&&!['unknown','unavailable'].includes(s.state)?s.state:null;}
@@ -220,17 +226,9 @@ class WiFiTICEnergyCardEditor extends HTMLElement{
       detail:{config:next},bubbles:true,composed:true
     }));
   }
+  // The entity the card uses when none is chosen, shown in the picker.
   findDefaultEntity(key){
-    const states=this._hass?.states||{};
-    const fallback=DEFAULT_ENTITIES[key];
-    if(fallback && states[fallback])return fallback;
-    const names=[FIELD_NAMES[key],...(FIELD_ALIASES[key]||[])].filter(Boolean).map(norm);
-    const matches=Object.keys(states).filter(id=>{
-      if(!id.startsWith(key.startsWith('relay_')?'binary_sensor.':'sensor.'))return false;
-      const label=norm(states[id].attributes?.friendly_name),slug=norm(id.replace(/_/g,' '));
-      return (label.includes('wifitic')||slug.includes('wifitic')) && names.some(n=>label.includes(n)||slug.includes(n));
-    });
-    return matches.length===1?matches[0]:'';
+    return detectEntity(this._hass?.states||{},key)||'';
   }
   syncConfig(){
     this._suppress=true;

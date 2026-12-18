@@ -27,10 +27,10 @@ function loadCard() {
     console,
   });
   vm.runInContext(fs.readFileSync(CARD, 'utf8'), context);
-  return elements['wifitic-energy-card'];
+  return {Card: elements['wifitic-energy-card'], Editor: elements['wifitic-energy-card-editor']};
 }
 
-const Card = loadCard();
+const {Card, Editor} = loadCard();
 
 function card(states, config = {}) {
   const result = new Card();
@@ -86,11 +86,25 @@ test('two meters with the same index number fall back to the name lookup', () =>
     'sensor.wifitic_a_index_1': index(1, 'Toutes heures', 1),
     'sensor.wifitic_b_index_1': index(1, 'Toutes heures', 2),
   });
-  assert.equal(view.indexEntity(1), null);
+  assert.ok(!['sensor.wifitic_a_index_1', 'sensor.wifitic_b_index_1'].includes(view.entity('index_1')));
 });
 
 test('sensors from an older integration version, without the number, are still found by name', () => {
   const id = 'sensor.wifitic_index_energie_soutiree_heures_creuses_jour_normal';
   const view = card({[id]: {state: '1000', attributes: {friendly_name: 'WiFiTIC Index énergie soutirée – Heures creuses jour normal'}}});
   assert.equal(view.entity('index_1'), id);
+});
+
+test('the editor shows the index sensor the card uses', () => {
+  const states = {'sensor.entree_rdc_wifitic_index_toutes_heures': index(1, 'Toutes heures', 1)};
+  const editor = new Editor();
+  editor._hass = {states};
+  assert.equal(editor.findDefaultEntity('index_1'), card(states).entity('index_1'));
+  assert.equal(editor.findDefaultEntity('index_1'), 'sensor.entree_rdc_wifitic_index_toutes_heures');
+});
+
+test('the editor leaves a field empty when the card finds nothing', () => {
+  const editor = new Editor();
+  editor._hass = {states: {}};
+  assert.equal(editor.findDefaultEntity('index_2'), '');
 });
