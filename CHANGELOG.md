@@ -1,6 +1,6 @@
 # Historique des versions
 
-## Non publiée
+## 0.0.5 — 2026-12-18
 
 - **Utilisation de la puissance souscrite** (%) sur les compteurs triphasés : charge de la phase la plus chargée par rapport à sa part de l'abonnement, avec la zone (normale, dépassement toléré jusqu'à 130 %, coupure possible au-delà). Activé par défaut.
 - **Déséquilibre entre phases** (%) sur les compteurs triphasés : écart maximal d'une phase à la moyenne, calculé sur la puissance apparente, ou sur l'intensité en mode historique (attribut `basis`). Activé par défaut.
