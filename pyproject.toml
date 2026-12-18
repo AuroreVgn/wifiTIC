@@ -1,0 +1,15 @@
+# Development tooling only: Home Assistant loads the integration from
+# custom_components/wifitic and does not read this file.
+#
+# Tests use pytest-homeassistant, released with Home Assistant core, on the same
+# version as homeassistant:
+#   uv pip install -r requirements_test.txt
+#   pytest
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+# Let Home Assistant install its httpx alias before respx is imported.
+addopts = "-p no:respx"
+pythonpath = ["."]
+testpaths = ["tests"]

@@ -1,0 +1,5 @@
+# Test dependencies. Keep homeassistant and pytest-homeassistant on the same release.
+homeassistant==2026.12.1
+pytest-homeassistant==2026.12.1
+# Required by the MQTT config flow (through hassio) loaded by the mqtt_mock fixture.
+aiohasupervisor==0.11.0

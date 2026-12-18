@@ -1,6 +1,9 @@
 {
   "domain": "wifitic",
   "name": "WiFiTIC",
+  "after_dependencies": [
+    "mqtt"
+  ],
   "codeowners": [
     "@AuroreVgn"
   ],

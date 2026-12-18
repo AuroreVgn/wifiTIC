@@ -60,8 +60,14 @@ class WiFiTICMQTT:
 
     @callback
     def _teleinfo(self, msg):
-        try: self.data = json.loads(msg.payload)
+        try: data = json.loads(msg.payload)
         except (ValueError, TypeError): return
+        # Valid JSON that is not an object (number, list, null) would break
+        # every entity reading self.data with .get().
+        if not isinstance(data, dict):
+            _LOGGER.debug("Ignoring non-object WiFiTIC teleinfo payload: %s", msg.payload)
+            return
+        self.data = data
         self._notify()
 
     @callback

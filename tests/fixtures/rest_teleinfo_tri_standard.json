@@ -1,0 +1,58 @@
+{
+  "time": "2026-12-09T22:35:46+0100",
+  "consumption": {
+    "period": 0,
+    "phases": [
+      {
+        "app": 410,
+        "iinst": 2
+      },
+      {
+        "app": 564,
+        "iinst": 3
+      },
+      {
+        "app": 572,
+        "iinst": 2
+      }
+    ],
+    "runningPeriod": "Toutes heures",
+    "counters": [
+      {
+        "value": 43414118
+      }
+    ],
+    "relay": {
+      "r1": false,
+      "r2": false,
+      "r3": false,
+      "r4": false,
+      "r5": false,
+      "r6": false,
+      "r7": false,
+      "r8": false
+    },
+    "currentDaySupplier": 0,
+    "nextDaySupplier": 0
+  },
+  "counter": {
+    "modulation": 2,
+    "state": "ok",
+    "id": "000000000000",
+    "contract": 1,
+    "type": 2,
+    "psous": 9,
+    "pcoup": 9,
+    "phases": [
+      {
+        "voltage": 232
+      },
+      {
+        "voltage": 225
+      },
+      {
+        "voltage": 231
+      }
+    ]
+  }
+}
