@@ -13,7 +13,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .active_power import ActivePowerWindow
 from .entity import WiFiTICEntity
 from .const import DATA_MQTT, DATA_COORDINATOR
-from .phases import TOLERATED_USAGE, imbalance_basis, is_three_phase, phase_usages, max_current, mean_voltage, phase_count, phase_imbalance, phase_value, subscription_usage, subscription_usage_detail, total_apparent_power
+from .phases import TOLERATED_USAGE, imbalance_basis, is_three_phase, max_current, mean_voltage, phase_count, phase_imbalance, phase_usages, phase_value, subscribed_power, subscribed_power_detail, subscription_usage, subscription_usage_detail, total_apparent_power
 
 @dataclass(frozen=True)
 class Desc:
@@ -118,7 +118,7 @@ DESCS = [
  Desc("production_index","Index énergie injectée au réseau",path("production","counter"),UnitOfEnergy.WATT_HOUR,SensorDeviceClass.ENERGY,SensorStateClass.TOTAL_INCREASING),
  Desc("tariff_period","Période tarifaire",path("consumption","runningPeriod")),
  Desc("tic_state","État de la téléinformation",path("counter","state")),
- Desc("subscribed_power","Puissance souscrite au contrat",path("counter","psous"),"kVA"),
+ Desc("subscribed_power","Puissance souscrite au contrat",subscribed_power,"kVA"),
  Desc("cutoff_power","Seuil de coupure Linky",path("counter","pcoup"),"kVA"),
  Desc("supplier_today","Profil tarifaire fournisseur aujourd’hui",path("consumption","currentDaySupplier")),
  Desc("supplier_tomorrow","Profil tarifaire fournisseur demain",path("consumption","nextDaySupplier")),
@@ -229,6 +229,9 @@ class MQTTSensor(WiFiTICEntity, SensorEntity):
                 "tolerated_usage": TOLERATED_USAGE,
                 "zone": "normal" if usage <= 100 else "tolerated" if usage <= TOLERATED_USAGE else "cut_possible",
             }
+        if self.d.key == "subscribed_power" and (detail := subscribed_power_detail(self._mqtt.data)):
+            # Historic mode: derived from the subscribed current.
+            attributes["basis"] = {"psous": "subscribed_power", "isous": "subscribed_current"}[detail[1]]
         if self.d.key == "phase_imbalance":
             basis = imbalance_basis(self._mqtt.data)
             attributes["basis"] = {"app": "apparent_power", "iinst": "current"}.get(basis)

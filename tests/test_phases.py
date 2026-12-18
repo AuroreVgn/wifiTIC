@@ -17,6 +17,7 @@ from custom_components.wifitic.phases import (
     phase_imbalance,
     phase_values,
     phase_usages,
+    subscribed_power_detail,
     subscription_usage_detail,
     total_apparent_power,
 )
@@ -284,3 +285,32 @@ def test_phase_usages() -> None:
     assert phase_usages(TRI_STANDARD) == ([13.5, 18.7, 19.5], "apparent_power")
     assert phase_usages(TRI_HISTORIC) == ([15.3, 23, 15.3], "current")
     assert phase_usages(MONO_STANDARD) is None
+
+
+# ------------------------------------------------------ subscribed power
+
+
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        (TRI_STANDARD, (9, "psous")),
+        (TRI_HISTORIC, (9, "isous")),  # 15 A per phase x 200 V x 3
+        ({"counter": {"type": 1, "isous": 30}, "consumption": {"phases": [{"iinst": 3}]}}, (6, "isous")),
+        ({"counter": {"type": 1, "isous": 60}, "consumption": {"phases": [{"iinst": 3}]}}, (12, "isous")),
+        ({"counter": {"type": 1}}, None),
+    ],
+    ids=["standard", "historic-three-phase", "historic-6kVA", "historic-12kVA", "unknown"],
+)
+def test_subscribed_power(data, expected) -> None:
+    assert subscribed_power_detail(data) == expected
+
+
+@pytest.mark.parametrize("rest_teleinfo", [TRI_HISTORIC])
+async def test_subscribed_power_in_historic_mode(
+    hass: HomeAssistant, init_integration: MockConfigEntry, rest_teleinfo: dict
+) -> None:
+    """The card and the gauge get a subscription in historic mode too."""
+    await publish(hass, TRI_HISTORIC)
+    state = hass.states.get(entity_id(hass, init_integration, "subscribed_power"))
+    assert state.state == "9"
+    assert state.attributes["basis"] == "subscribed_current"
