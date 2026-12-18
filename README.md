@@ -331,7 +331,7 @@ Les capteurs par phase sont **désactivés par défaut** car ils sont mis à jou
 | Période tarifaire | MQTT `consumption.runningPeriod` | Période active remontée par le compteur |
 | Contrat électrique | REST `/rest/teleinfo` | Nom du contrat déterminé à partir des informations du compteur |
 | État de la téléinformation | MQTT `counter.state` | État du compteur |
-| Puissance souscrite au contrat | MQTT `counter.psous` | Valeur en kVA |
+| Puissance souscrite au contrat | MQTT `counter.psous` | Valeur en kVA ; en mode historique, déduite de l'intensité souscrite `isous` (30 A → 6 kVA en monophasé, 15 A par phase → 9 kVA en triphasé) |
 | Seuil de coupure Linky | MQTT `counter.pcoup` | Valeur en kVA |
 | Profil tarifaire fournisseur aujourd'hui | MQTT `consumption.currentDaySupplier` (TIC `NJOURF`) | Code fournisseur du jour |
 | Profil tarifaire fournisseur demain | MQTT `consumption.nextDaySupplier` (TIC `NJOURF+1`) | Code fournisseur du lendemain |
@@ -550,7 +550,7 @@ Sans maximum renseigné, la **jauge de soutirage** s'étend jusqu'à 150 % de la
 - **orange, de 100 à 130 %** : dépassement que le compteur tolère sans couper, la valeur passe en orange et la jauge indique par exemple « Dépassement : +5 % · toléré » ;
 - **rouge, au-delà de 130 %** : le compteur peut couper, d'autant plus vite que le dépassement est important ; la jauge indique « coupure possible ».
 
-L'aiguille et les zones suivent la **puissance apparente** rapportée à l'abonnement, ce que surveille le compteur, que la valeur affichée en W soit mesurée ou estimée. Si la puissance souscrite n'est pas connue (mode historique), le maximum reste de 6 000 W.
+L'aiguille et les zones suivent la **puissance apparente** rapportée à l'abonnement, ce que surveille le compteur, que la valeur affichée en W soit mesurée ou estimée. Si la puissance souscrite n'est pas connue, le maximum reste de 6 000 W.
 
 Sur un compteur **triphasé**, chaque phase est limitée au tiers de l'abonnement. L'aiguille montre toujours la puissance totale, mais le dépassement est celui de la phase la plus chargée (capteur « Utilisation de la puissance souscrite ») : une phase surchargée est signalée, par exemple « Phase 3 : +17 % · toléré », même si le total reste sous l'abonnement.
 
