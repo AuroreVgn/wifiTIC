@@ -7,10 +7,9 @@ import logging
 import re
 from zoneinfo import ZoneInfo
 
-from homeassistant.components.recorder.statistics import async_add_external_statistics, valid_statistic_id
-from homeassistant.components.recorder.models import StatisticData, StatisticMetaData
-from homeassistant.const import UnitOfEnergy
 from homeassistant.components.recorder import get_instance
+
+from .api import WiFiTICApiError
 
 _LOGGER = logging.getLogger(__name__)
 LOCAL_TZ = ZoneInfo("Europe/Paris")
@@ -117,113 +116,65 @@ async def _fetch_days(api, start: date, end: date):
     return points, loaded
 
 
-async def import_history(hass, api, entry_id: str, start: date, end: date):
-    """Safely replace a selected range and automatically rebuild later sums.
-
-    When the user reimports old days, fetch all intervening days through the
-    last existing statistic, recomputing a continuous sum from the preceding
-    Recorder value. Abort before writes if any source day cannot be fetched.
-    """
-    if start > end:
-        raise ValueError("start_date must not be after end_date")
-    if end >= datetime.now(LOCAL_TZ).date():
-        raise ValueError("Only completed days can be imported")
-    if (end - start).days > 366:
-        raise ValueError("Import a maximum of 367 days per request")
-
-    requested_end = end
-    points, loaded = await _fetch_days(api, start, end)
-
-    # Discover existing later statistics for each series. If a series extends
-    # beyond the selected period, rebuild all the intervening days as well.
-    # This avoids changing earlier sums while leaving later sums at old offsets.
-    now = datetime.now(timezone.utc) + timedelta(hours=1)
-    expanded_end = end
-    for name, samples in points.items():
-        hours = _hourly_energy(samples)
-        if not hours:
-            continue
-        sid = _statistic_id(entry_id, name)
-        if not valid_statistic_id(sid):
-            raise ValueError(f"Invalid statistic ID: {sid}")
-        later = await _existing_sums(
-            hass, sid, max(hours) + timedelta(hours=1), now
-        )
-        if later:
-            last = max(_row_start(row) for row in later)
-            expanded_end = max(expanded_end, last.astimezone(LOCAL_TZ).date())
-
-    if expanded_end >= datetime.now(LOCAL_TZ).date():
-        raise ValueError("Existing statistics extend into today; cannot safely rebuild")
-    if (expanded_end - start).days > 366:
-        raise ValueError("Rebuilding the existing range would exceed 367 days")
-    if expanded_end > end:
-        _LOGGER.info(
-            "WiFiTIC reimport %s..%s: extending to %s to preserve Recorder sums",
-            start, requested_end, expanded_end,
-        )
-        end = expanded_end
-        points, loaded = await _fetch_days(api, start, end)
-
-    # Prepare every series before the first write. Avoid partial changes on
-    # validation or Recorder read failures.
-    prepared = []
-    for name, samples in points.items():
-        hours = _hourly_energy(samples)
-        if not hours:
-            continue
-        sid = _statistic_id(entry_id, name)
-        if not valid_statistic_id(sid):
-            raise ValueError(f"Invalid statistic ID: {sid}")
-        first_hour, last_hour = min(hours), max(hours)
-        later = await _existing_sums(hass, sid, last_hour + timedelta(hours=1), now)
-        if later:
-            raise ValueError(
-                f"{sid}: later statistics remain after {last_hour.isoformat()}; "
-                "import cancelled without changes"
-            )
-        earlier = await _existing_sums(
-            hass, sid, first_hour - timedelta(days=3660), first_hour
-        )
-        prior = [row for row in earlier if row.get("sum") is not None
-                 and _row_start(row) < first_hour]
-        prior.sort(key=_row_start)
-        total = float(prior[-1]["sum"]) if prior else 0.0
-        rows = []
-        for hour, energy in sorted(hours.items()):
-            total += energy
-            rows.append(StatisticData(start=hour, state=energy, sum=total))
-        meta = StatisticMetaData(
-            has_mean=False, has_sum=True, name=f"WiFiTIC {name}",
-            source="wifitic", statistic_id=sid,
-            unit_class="energy", unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
-        )
-        prepared.append((name, sid, meta, rows))
-
-    imported = 0
-    statistic_ids = {}
-    for name, sid, meta, rows in prepared:
-        async_add_external_statistics(hass, meta, rows)
-        statistic_ids[name] = sid
-        imported += len(rows)
-    return {
-        "days_loaded": loaded,
-        "days_failed": [],
-        "series": len(statistic_ids),
-        "hours_imported": imported,
-        "statistic_ids": statistic_ids,
-        "requested_end_date": requested_end.isoformat(),
-        "effective_end_date": end.isoformat(),
-        "range_extended": end > requested_end,
-        "production_series": {k: v for k, v in statistic_ids.items()
-                              if "production" in k.casefold()},
-    }
-
 # REST labels are deliberately mapped by name, never by series position.
-# The last two labels are retained for backwards compatibility with old
-# Zen Flex entity IDs ("pointe").
-def _native_target_key(name: str) -> str | None:
-    normalized = re.sub(r"[^a-z0-9]+", " ", name.casefold()).strip()
+def _normalize_label(name: str) -> str:
+    """Lowercase ASCII words: "Heures creuses sobriété" -> "heures creuses sobriete".
+
+    Accents are removed first; otherwise the non-alphanumeric pass would turn
+    "é" into a space before it could become "e".
+    """
+    import unicodedata
+    stripped = "".join(ch for ch in unicodedata.normalize("NFKD", name.casefold()) if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", " ", stripped).strip()
+
+
+def _period_keys(periods) -> dict[str, str]:
+    """Normalized period label -> index sensor key, from the contract's periods.
+
+    The index sensors are created and named from the same list, in order, so
+    period n feeds index_n. Labels are matched, never positions: a day
+    recorded under another contract has other labels and is left out instead
+    of being merged into the wrong index. A label listed twice is ambiguous
+    and left out too.
+    """
+    keys, duplicates = {}, set()
+    for position, label in enumerate(periods or []):
+        normalized = _normalize_label(label) if isinstance(label, str) else ""
+        if not normalized:
+            continue
+        if normalized in keys:
+            duplicates.add(normalized)
+        keys[normalized] = f"index_{position + 1}"
+    for normalized in duplicates:
+        del keys[normalized]
+    return keys
+
+
+async def _contract_periods(api) -> list[str] | None:
+    """Period labels of the current contract, or None if the module has none.
+
+    /rest/teleinfo/periods exists since API 1.4.1; older firmware falls back
+    to the fixed Zen Flex labels.
+    """
+    try:
+        payload = await api.periods()
+    except WiFiTICApiError as err:
+        _LOGGER.debug("WiFiTIC tariff periods unavailable: %s", err)
+        return None
+    periods = payload.get("periods") if isinstance(payload, dict) else None
+    return [label for label in periods if isinstance(label, str)] if isinstance(periods, list) else None
+
+
+def _native_target_key(name: str, periods=None) -> str | None:
+    """Native sensor key for a REST history series, or None if unknown.
+
+    The contract's own periods come first; the fixed labels below cover Zen
+    Flex on firmware without /rest/teleinfo/periods, the legacy "pointe"
+    labels, and production.
+    """
+    normalized = _normalize_label(name)
+    if (key := _period_keys(periods).get(normalized)) is not None:
+        return key
     aliases = {
         "heures creuses jour normal": "index_1",
         "heures pleines jour normal": "index_2",
@@ -233,8 +184,6 @@ def _native_target_key(name: str) -> str | None:
         "heures pleines pointe": "index_4",
         "production": "production_index",
     }
-    import unicodedata
-    normalized = "".join(ch for ch in unicodedata.normalize("NFKD", normalized) if not unicodedata.combining(ch))
     return aliases.get(normalized)
 
 
@@ -360,15 +309,16 @@ async def preview_history(hass, api, entry_id: str, start: date, end: date):
         raise ValueError("Preview a maximum of 367 days")
 
     points, loaded = await _fetch_days(api, start, end)
+    periods = await _contract_periods(api)
     registry = er.async_get(hass)
     available = []
     entities_by_key = {}
     for entity in er.async_entries_for_config_entry(registry, entry_id):
         if entity.domain != "sensor":
             continue
-        matched_key = next((key for key in ("production_index", *(f"index_{i}" for i in range(1, 7)))
-                            if entity.unique_id == f"{entry_id}_{key}"), None)
-        if matched_key is None:
+        # Any number of index sensors: custom contracts have up to 10.
+        matched_key = entity.unique_id.removeprefix(f"{entry_id}_")
+        if not (matched_key == "production_index" or re.fullmatch(r"index_\d+", matched_key)):
             continue
         state = hass.states.get(entity.entity_id)
         item = {
@@ -388,7 +338,7 @@ async def preview_history(hass, api, entry_id: str, start: date, end: date):
     series = []
     for name, samples in sorted(points.items()):
         hours = _hourly_energy(samples)
-        target_key = _native_target_key(name)
+        target_key = _native_target_key(name, periods)
         target = entities_by_key.get(target_key) if target_key else None
         record = {
             "source": name,
@@ -474,6 +424,7 @@ async def preview_history(hass, api, entry_id: str, start: date, end: date):
         "start_date": start.isoformat(),
         "end_date": end.isoformat(),
         "days_loaded": loaded,
+        "contract_periods": periods,
         "available_mqtt_entities": available,
         "historical_series": series,
         "migration_ready": False,
@@ -491,20 +442,21 @@ async def merge_native_consumption_history(hass, api, entry_id: str, start: date
     deliberately independent per tariff and refuses ambiguous boundaries.
     """
     from homeassistant.components.recorder import statistics as rs
-    from homeassistant.components.recorder.models import StatisticData, StatisticMetaData
+    from homeassistant.components.recorder.models import StatisticData, StatisticMeanType, StatisticMetaData
     from homeassistant.helpers import entity_registry as er
     from functools import partial
 
     if start > end or end >= datetime.now(LOCAL_TZ).date() or (end-start).days > 366:
         raise ValueError("Choose completed dates (maximum 367 days)")
     points, days = await _fetch_days(api, start, end)
+    periods = await _contract_periods(api)
     registry = er.async_get(hass)
     entity_by_key = {e.unique_id.removeprefix(entry_id + "_"): e.entity_id
                      for e in er.async_entries_for_config_entry(registry, entry_id)
                      if e.domain == "sensor" and (e.unique_id.startswith(entry_id + "_index_") or e.unique_id == entry_id + "_production_index")}
     by_key = {}
     for label, samples in points.items():
-        key = _native_target_key(label)
+        key = _native_target_key(label, periods)
         if key is None or (key == "production_index" and not include_injection) or (key.startswith("index_") and not include_consumption):
             continue
         if key in by_key:
@@ -585,7 +537,9 @@ async def merge_native_consumption_history(hass, api, entry_id: str, start: date
             return meta.get(name, default) if isinstance(meta, dict) else getattr(meta, name, default)
         if attr("source") != "recorder" or not attr("has_sum") or attr("unit_of_measurement") != "Wh":
             raise ValueError(f"{sid}: native metadata incompatible")
-        native_meta = StatisticMetaData(has_mean=False, has_sum=True,
+        # mean_type is required since HA dropped has_mean: without it the
+        # import is rejected.
+        native_meta = StatisticMetaData(mean_type=StatisticMeanType.NONE, has_sum=True,
                          name=attr("name"), source="recorder", statistic_id=sid,
                          unit_class=attr("unit_class"), unit_of_measurement="Wh")
         prepared.append((sid, boundary, total_wh, native_meta, rows))
@@ -597,7 +551,7 @@ async def merge_native_consumption_history(hass, api, entry_id: str, start: date
                        "expected_first_native_sum_after_wh": round(first_sum+total_wh, 6),
                        "excluded_rest_hours_after_boundary": len(overlap)})
     summary = {"dry_run": not confirm_write, "native_modified": False,
-               "days_loaded": days, "tariffs": result,
+               "days_loaded": days, "contract_periods": periods, "tariffs": result,
                "tariffs_ready": len(prepared),
                "historical_wh_total": round(sum(p[2] for p in prepared), 6),
                "include_injection": include_injection, "include_consumption": include_consumption}
@@ -605,12 +559,16 @@ async def merge_native_consumption_history(hass, api, entry_id: str, start: date
         return summary
     if not prepared:
         return {**summary, "message": "Nothing to import"}
-    # Queue all native baseline shifts first, then all historical inserts.
+    # Queue every historical insert first, then the native baseline shifts.
+    # async_import_statistics validates its metadata synchronously and raises
+    # before queueing: doing all imports first means a rejected import
+    # cannot leave native sums shifted with no history behind them.
     # Recorder operations are asynchronous and NOT atomic; do not retry until
     # the queued changes have been checked for persistence.
     for sid, boundary, total, meta, rows in prepared:
-        get_instance(hass).async_adjust_statistics(sid, boundary, total, "Wh")
         rs.async_import_statistics(hass, meta, rows)
+    for sid, boundary, total, meta, rows in prepared:
+        get_instance(hass).async_adjust_statistics(sid, boundary, total, "Wh")
     return {**summary, "dry_run": False, "native_modified": "queued",
             "written": True,
             "message": "Native tariff migration queued. Do not repeat until Recorder has processed the queue."}
