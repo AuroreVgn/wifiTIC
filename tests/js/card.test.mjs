@@ -270,3 +270,27 @@ test('lookup by name: an alias still works when the full name is not found', () 
   card.setConfig({});
   assert.equal(card.entity('apparent_power'), 'sensor.wifitic_apparente');
 });
+
+// ---------------------------------------------------------------- graph
+
+const graphScale = vm.runInContext('graphScale', context);
+
+test('graph scale: round steps, at most 4, top on a whole step', () => {
+  for (const [max, step, top] of [[0, 50, 100], [450, 200, 600], [1080, 500, 1500], [2600, 1000, 3000], [9000, 5000, 10000]]) {
+    assert.deepEqual({...graphScale(max)}, {step, top}, `max ${max}`);
+  }
+});
+
+test('graph: value labels on the grid lines, and the time span', () => {
+  const card = new Card();
+  const t0 = Date.now() - 30 * 60000;
+  card._history = [{t: t0, imp: 400, exp: 0}, {t: t0 + 15 * 60000, imp: 2600, exp: 0}, {t: t0 + 30 * 60000, imp: 900, exp: 0}];
+  card._hass = {states: {}};
+  card.setConfig({mode: 'detailed', show_graph: true});
+  const markup = plain(card.shadowRoot.innerHTML);
+  const labels = [...markup.matchAll(/class="axis-y"[^>]*>([^<]*)</g)].map(m => m[1]);
+  assert.deepEqual(labels, ['0 W', '1 kW', '2 kW', '3 kW']);
+  assert.equal([...markup.matchAll(/class="grid-line"/g)].length, 4);
+  const time = t => new Date(t).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+  assert.match(markup, new RegExp(`class="axis-x"><span>${time(t0)}</span><span>${time(t0 + 30 * 60000)}</span>`));
+});
