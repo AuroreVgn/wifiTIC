@@ -181,6 +181,8 @@ class WiFiTICEnergyCard extends HTMLElement {
   static getConfigElement(){return document.createElement('wifitic-energy-card-editor');}
   static getStubConfig(){return {type:'custom:wifitic-energy-card',title:'WiFiTIC — Électricité',mode:'detailed',show_graph:true,power_display:'tiles'};}
   entity(key){
+    // Keep an explicitly cleared picker empty instead of auto-detecting the same entity again.
+    if(Array.isArray(this._config.disabled_entities)&&this._config.disabled_entities.includes(key))return null;
     // Explicit user selections always win, including an unavailable entity.
     if(this._config[key]) return this._config[key];
     return detectEntity(this._hass?.states||{},key)||DEFAULT_ENTITIES[key]||null;
@@ -277,11 +279,22 @@ class WiFiTICEnergyCard extends HTMLElement {
       const rings=threePhase&&info.phases?phaseRings(info.phases,polar,arc,angleOf(limit)):'';
       const zoneClass=zoneClassOf(zone);
       const path=`M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A 46 46 0 1 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
-      const gradientId='wifitic-arc-'+kind;
-      const gradientStops=kind==='export'
-        ? '<stop offset="0%" stop-color="#fff1a6"/><stop offset="52%" stop-color="#f5bf38"/><stop offset="100%" stop-color="#d88b08"/>'
-        : '<stop offset="0%" stop-color="#45b8a5"/><stop offset="52%" stop-color="#d3ac37"/><stop offset="100%" stop-color="#bc2763"/>';
-      return `<div class="tile gauge-tile ${kind}${zoneClass}"><div class="gauge-layout"><div class="gauge" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${raw===null?0:raw}"><svg viewBox="0 0 120 96" aria-hidden="true"><defs><linearGradient id="${gradientId}" x1="0%" y1="100%" x2="100%" y2="0%">${gradientStops}</linearGradient></defs><path d="${path}" fill="none" stroke="var(--divider-color)" stroke-width="9" stroke-linecap="round"/><path d="${path}" fill="none" stroke="url(#${gradientId})" stroke-width="9" stroke-linecap="round"/>${tick}${rings}<circle cx="${indicator.x.toFixed(2)}" cy="${indicator.y.toFixed(2)}" r="5.5" fill="var(--primary-text-color)" stroke="var(--card-background-color,var(--ha-card-background,#202020))" stroke-width="2"/><text x="60" y="${rings?61:63}" text-anchor="middle" class="gauge-number${rings?' with-rings':''}">${raw===null?'—':Math.round(raw).toLocaleString('fr-FR')}</text><text x="60" y="83" text-anchor="middle" class="gauge-unit">W</text></svg></div><div class="gauge-info"><div class="gauge-label">${label}</div>${reading?`<div class="gauge-reading">${reading}</div>`:''}<div class="gauge-range">${range}</div></div></div><div class="sub">${sub}</div></div>`;
+      // A linear SVG gradient is mapped to the arc's bounding box, not its length,
+      // which makes the color progression bunch up and appear to restart.
+      // Short adjoining segments interpolate colors by angle along the arc.
+      const gradientArc=(from,to,r,width,stops)=>{
+        const rgb=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
+        const color=(a,b,t)=>'#'+rgb(a).map((v,i)=>Math.round(v+(rgb(b)[i]-v)*t).toString(16).padStart(2,'0')).join('');
+        const count=96,span=to-from;
+        return Array.from({length:count},(_,i)=>{
+          const p=(i+.5)/count,scaled=p*(stops.length-1),index=Math.min(stops.length-2,Math.floor(scaled));
+          const col=color(stops[index],stops[index+1],scaled-index);
+          const a=from+span*i/count-.08,b=from+span*(i+1)/count+.08;
+          return arc(a,b,'gauge-gradient',col,r,width,'round');
+        }).join('');
+      };
+      const gradientStops=kind==='export' ? ['#fff1a6','#f5bf38','#d88b08'] : ['#45b8a5','#d3ac37','#bc2763'];
+      return `<div class="tile gauge-tile ${kind}${zoneClass}"><div class="gauge-layout"><div class="gauge" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${raw===null?0:raw}"><svg viewBox="0 0 120 96" aria-hidden="true"><path d="${path}" fill="none" stroke="var(--divider-color)" stroke-width="9" stroke-linecap="round"/>${gradientArc(150,390,46,9,gradientStops)}${tick}${rings}<circle cx="${indicator.x.toFixed(2)}" cy="${indicator.y.toFixed(2)}" r="5.5" fill="var(--primary-text-color)" stroke="var(--card-background-color,var(--ha-card-background,#202020))" stroke-width="2"/><text x="60" y="${rings?61:63}" text-anchor="middle" class="gauge-number${rings?' with-rings':''}">${raw===null?'—':Math.round(raw).toLocaleString('fr-FR')}</text><text x="60" y="83" text-anchor="middle" class="gauge-unit">W</text></svg></div><div class="gauge-info"><div class="gauge-label">${label}</div>${reading?`<div class="gauge-reading">${reading}</div>`:''}<div class="gauge-range">${range}</div></div></div><div class="sub">${sub}</div></div>`;
     };
     const powerTiles=this._config.power_display==='gauges'
       ? gauge('Puissance soutirée',this.importKey(),`Apparente : ${this.fmt('apparent_power','VA')}`,'import')+gauge('Puissance injectée','export_power','Export vers le réseau','export')
@@ -353,7 +366,12 @@ class WiFiTICEnergyCardEditor extends HTMLElement{
   }
   change(k,v){
     const next={...this._config};
-    if(v===undefined||v===null||v==='')delete next[k];else next[k]=v;
+    if(FIELDS.some(([key])=>key===k)){
+      const disabled=new Set(Array.isArray(next.disabled_entities)?next.disabled_entities:[]);
+      if(v===undefined||v===null||v===''){delete next[k];disabled.add(k);}
+      else{next[k]=v;disabled.delete(k);}
+      if(disabled.size)next.disabled_entities=[...disabled];else delete next.disabled_entities;
+    }else if(v===undefined||v===null||v==='')delete next[k];else next[k]=v;
     if(JSON.stringify(next)===JSON.stringify(this._config))return;
     this._config=next;
     this._pendingConfig={...next};
@@ -386,7 +404,9 @@ class WiFiTICEnergyCardEditor extends HTMLElement{
     const graph=this.shadowRoot.querySelector('#show-graph');
     if(graph && graph.value!==(this._config.show_graph!==false))graph.value=this._config.show_graph!==false;
     this.shadowRoot.querySelectorAll('ha-entity-picker').forEach(el=>{
-      const wanted=this._config[el.dataset.key]||this.findDefaultEntity(el.dataset.key)||'';
+      const key=el.dataset.key;
+      const disabled=Array.isArray(this._config.disabled_entities)&&this._config.disabled_entities.includes(key);
+      const wanted=disabled?'':(this._config[key]||this.findDefaultEntity(key)||'');
       // Avoid resetting unchanged pickers during HA updates (focus/scroll on iOS).
       if(el.value!==wanted && this.shadowRoot.activeElement!==el)el.value=wanted;
     });
