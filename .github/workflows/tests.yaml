@@ -1,0 +1,88 @@
+name: Linting
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+      - dev
+    tags:
+      - "*"
+  pull_request:
+  schedule:
+    - cron: "0 0 * * *"
+
+env:
+  DEFAULT_PYTHON: 3.11
+
+permissions: {}
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    name: Pre-commit
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+
+      - name: Upgrade pip
+        run: |
+          pip install --constraint=.github/workflows/constraints.txt pip
+          pip --version
+
+      - name: Install Python modules
+        run: |
+          pip install --constraint=.github/workflows/constraints.txt pre-commit black flake8 isort
+
+      - name: Run pre-commit on changed files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="$BASE_SHA"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE_SHA" ] && [ "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]; then
+            BASE="$BEFORE_SHA"
+          else
+            BASE="$(git rev-parse HEAD^)"
+          fi
+
+          git diff --name-only --diff-filter=ACMRT "$BASE" "$HEAD_SHA" -- > changed_files.txt
+
+          if [ -s changed_files.txt ]; then
+            xargs -r pre-commit run --show-diff-on-failure --color=always --files < changed_files.txt
+          else
+            echo "No changed files to validate."
+          fi
+
+  hacs:
+    runs-on: ubuntu-latest
+    name: HACS
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: HACS validation
+        uses: hacs/action@22.5.0
+        with:
+          category: integration
+
+  hassfest:
+    runs-on: ubuntu-latest
+    name: Hassfest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Hassfest validation
+        uses: home-assistant/actions/hassfest@master
