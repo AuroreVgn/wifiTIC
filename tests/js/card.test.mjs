@@ -99,15 +99,15 @@ test('the export gauge uses a yellow gradient from start to end', () => {
   assert.match(tile, /<stop offset="0%" stop-color="#fff7ad"\/><stop offset="50%" stop-color="#ffdf32"\/><stop offset="100%" stop-color="#f2b900"\/>/);
 });
 
-test('a tick marks the subscription, followed by the tolerated and cut zones', () => {
+test('automatic subscription scale keeps the gradient clear and marks 100 %', () => {
   const tile = importGauge({watts: 5000, subscribedKva: 9});
   assert.match(tile, /class="limit-tick"/);
-  assert.match(tile, /tolerated-zone/);
-  assert.match(tile, /cut-zone/);
+  assert.doesNotMatch(tile, /tolerated-zone|cut-zone|class="limit-zone"/);
+  assert.match(tile, /stroke="url\\(#gauge-gradient-import\\)"/);
   assert.doesNotMatch(tile, /gauge-tile import over/);
   assert.match(plain(tile), /Souscrit : 9 kVA</);
   assert.match(plain(tile), /class="gauge-number">5 000</);
-  assert.doesNotMatch(tile, /gauge-reading/);  // the number is already in the gauge
+  assert.doesNotMatch(tile, /gauge-reading/);
 });
 
 test('up to 130 %, the overload is shown as tolerated', () => {
@@ -144,6 +144,17 @@ test('three-phase: a phase past 130 % may cut', () => {
   const tile = importGauge({watts: 4500, subscribedKva: 9, usage: 140, phase: 1});
   assert.match(tile, /gauge-tile import over cut/);
   assert.match(plain(tile), /Phase 1 : \+40 % · coupure possible/);
+});
+
+
+test('three-phase automatic scale keeps the same clear gradient and all three phase rings', () => {
+  const tile = importGauge({watts: 4000, subscribedKva: 9, usage: 116.7, phase: 3, phases: [13.5, 18.7, 116.7]});
+  assert.match(tile, /stroke="url\\(#gauge-gradient-import\\)"/);
+  assert.match(tile, /class="limit-tick"/);
+  assert.doesNotMatch(tile, /tolerated-zone|cut-zone|class="limit-zone"/);
+  for (const n of [1, 2, 3]) assert.match(tile, new RegExp(`<g class="phase-${n}" data-usage="`));
+  assert.equal([...tile.matchAll(/class="phase-ring /g)].length, 3);
+  assert.match(plain(tile), /Phase 3 : \\+17 % · toléré/);
 });
 
 test('three-phase: one ring per phase, coloured by its zone', () => {
