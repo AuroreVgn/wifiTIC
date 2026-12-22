@@ -50,6 +50,15 @@ function importGauge({watts, subscribedKva, usage, phase, phases, config = {}}) 
   return markup.slice(start, markup.indexOf('<div class="tile gauge-tile export'));
 }
 
+function exportGauge({watts, config = {}}) {
+  const card = new Card();
+  card._hass = {states: {'sensor.wifitic_puissance_injectee_sur_le_reseau': {state: String(watts), attributes: {}}}};
+  card.setConfig({power_display: 'gauges', show_graph: false, ...config});
+  const markup = card.shadowRoot.innerHTML;
+  const start = markup.indexOf('<div class="tile gauge-tile export');
+  return markup.slice(start, markup.indexOf('</div></div>', start) + 12);
+}
+
 const plain = (text) => text.replace(/\s/g, ' ');  // fr-FR uses narrow no-break spaces
 
 // ------------------------------------------------------------------ scale
@@ -76,6 +85,19 @@ test('without a subscription, or for export, 6000 W as before', () => {
 });
 
 // ----------------------------------------------------- single-phase gauge
+
+test('the gauge uses one continuous horizontal gradient across the full arc', () => {
+  const tile = importGauge({watts: 5000, subscribedKva: 9});
+  assert.match(tile, /<linearGradient id="gauge-gradient-import" color-interpolation="sRGB" gradientUnits="userSpaceOnUse" x1="20\.16" y1="83\.00" x2="99\.84" y2="83\.00">/);
+  assert.match(tile, /<stop offset="0%" stop-color="#35c46a"\/><stop offset="50%" stop-color="#e0c52f"\/><stop offset="100%" stop-color="#8b0000"\/>/);
+  assert.match(tile, /<path d="M 20\.16 83\.00 A 46 46 0 1 1 99\.84 83\.00" fill="none" stroke="url\(#gauge-gradient-import\)" stroke-width="9" stroke-linecap="round"\/>/);
+  assert.doesNotMatch(tile, /gauge-gradient" stroke=/);
+});
+
+test('the export gauge uses a yellow gradient from start to end', () => {
+  const tile = exportGauge({watts: 2500});
+  assert.match(tile, /<stop offset="0%" stop-color="#fff7ad"\/><stop offset="50%" stop-color="#ffdf32"\/><stop offset="100%" stop-color="#f2b900"\/>/);
+});
 
 test('a tick marks the subscription, followed by the tolerated and cut zones', () => {
   const tile = importGauge({watts: 5000, subscribedKva: 9});

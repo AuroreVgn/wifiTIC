@@ -280,25 +280,17 @@ class WiFiTICEnergyCard extends HTMLElement {
       const rings=threePhase&&info.phases?phaseRings(info.phases,polar,arc,angleOf(limit)):'';
       const zoneClass=zoneClassOf(zone);
       const path=`M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A 46 46 0 1 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
-      // A linear SVG gradient is mapped to the arc's bounding box, not its length,
-      // which makes the color progression bunch up and appear to restart.
-      // Short adjoining segments interpolate colors by angle along the arc.
-      const gradientArc=(from,to,r,width,stops)=>{
-        const rgb=c=>[parseInt(c.slice(1,3),16),parseInt(c.slice(3,5),16),parseInt(c.slice(5,7),16)];
-        const color=(a,b,t)=>'#'+rgb(a).map((v,i)=>Math.round(v+(rgb(b)[i]-v)*t).toString(16).padStart(2,'0')).join('');
-        // Short butt-capped arcs avoid the dotted/beaded appearance caused by
-        // round caps whose diameter is larger than each segment's length.
-        // A small angular overlap prevents hairline gaps after SVG rasterization.
-        const count=240,span=to-from,overlap=0.035;
-        return Array.from({length:count},(_,i)=>{
-          const p=(i+.5)/count,scaled=p*(stops.length-1),index=Math.min(stops.length-2,Math.floor(scaled));
-          const col=color(stops[index],stops[index+1],scaled-index);
-          const a=from+span*i/count-overlap,b=from+span*(i+1)/count+overlap;
-          return arc(a,b,'gauge-gradient',col,r,width,'butt');
-        }).join('');
-      };
-      const gradientStops=kind==='export' ? ['#fff1a6','#f5bf38','#d88b08'] : ['#45b8a5','#d3ac37','#bc2763'];
-      return `<div class="tile gauge-tile ${kind}${zoneClass}"><div class="gauge-layout"><div class="gauge" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${raw===null?0:raw}"><svg viewBox="0 0 120 96" aria-hidden="true"><path d="${path}" fill="none" stroke="var(--divider-color)" stroke-width="9" stroke-linecap="round"/>${gradientArc(150,390,46,9,gradientStops)}${tick}${rings}<circle cx="${indicator.x.toFixed(2)}" cy="${indicator.y.toFixed(2)}" r="5.5" fill="var(--primary-text-color)" stroke="var(--card-background-color,var(--ha-card-background,#202020))" stroke-width="2"/><text x="60" y="${rings?61:63}" text-anchor="middle" class="gauge-number${rings?' with-rings':''}">${raw===null?'—':Math.round(raw).toLocaleString('fr-FR')}</text><text x="60" y="83" text-anchor="middle" class="gauge-unit">W</text></svg></div><div class="gauge-info"><div class="gauge-label">${label}</div>${reading?`<div class="gauge-reading">${reading}</div>`:''}<div class="gauge-range">${range}</div></div></div><div class="sub">${sub}</div></div>`;
+      // The 150° -> 390° arc travels monotonically from left to right.
+      // A user-space horizontal SVG gradient therefore follows the whole arc
+      // continuously, without segment joins, gaps or color resets.
+      const gradientId=`gauge-gradient-${kind}`;
+      // Both gradients cover the complete arc, from its left endpoint
+      // (0%) to its right endpoint (100%).
+      const gradientStops=kind==='export'
+        ? ['#fff7ad','#ffdf32','#f2b900']
+        : ['#35c46a','#e0c52f','#8b0000'];
+      const gradient=`<defs><linearGradient id="${gradientId}" color-interpolation="sRGB" gradientUnits="userSpaceOnUse" x1="${start.x.toFixed(2)}" y1="${start.y.toFixed(2)}" x2="${end.x.toFixed(2)}" y2="${end.y.toFixed(2)}"><stop offset="0%" stop-color="${gradientStops[0]}"/><stop offset="50%" stop-color="${gradientStops[1]}"/><stop offset="100%" stop-color="${gradientStops[2]}"/></linearGradient></defs>`;
+      return `<div class="tile gauge-tile ${kind}${zoneClass}"><div class="gauge-layout"><div class="gauge" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="${max}" aria-valuenow="${raw===null?0:raw}"><svg viewBox="0 0 120 96" aria-hidden="true"><path d="${path}" fill="none" stroke="var(--divider-color)" stroke-width="9" stroke-linecap="round"/>${gradient}<path d="${path}" fill="none" stroke="url(#${gradientId})" stroke-width="9" stroke-linecap="round"/>${tick}${rings}<circle cx="${indicator.x.toFixed(2)}" cy="${indicator.y.toFixed(2)}" r="5.5" fill="var(--primary-text-color)" stroke="var(--card-background-color,var(--ha-card-background,#202020))" stroke-width="2"/><text x="60" y="${rings?61:63}" text-anchor="middle" class="gauge-number${rings?' with-rings':''}">${raw===null?'—':Math.round(raw).toLocaleString('fr-FR')}</text><text x="60" y="83" text-anchor="middle" class="gauge-unit">W</text></svg></div><div class="gauge-info"><div class="gauge-label">${label}</div>${reading?`<div class="gauge-reading">${reading}</div>`:''}<div class="gauge-range">${range}</div></div></div><div class="sub">${sub}</div></div>`;
     };
     const importKey=this.importKey();
     const importAvailable=this.hasEntity(importKey),exportAvailable=this.hasEntity('export_power');
