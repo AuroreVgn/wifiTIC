@@ -154,7 +154,7 @@ test('three-phase automatic scale keeps the same clear gradient and all three ph
   assert.doesNotMatch(tile, /tolerated-zone|cut-zone|class="limit-zone"/);
   for (const n of [1, 2, 3]) assert.match(tile, new RegExp(`<g class="phase-${n}" data-usage="`));
   assert.equal([...tile.matchAll(/class="phase-ring /g)].length, 3);
-  assert.match(plain(tile), /Phase 3 : \\+17 % · toléré/);
+  assert.match(plain(tile), /Phase 3 : \+17 % · toléré/);
 });
 
 test('three-phase: one ring per phase, coloured by its zone', () => {
