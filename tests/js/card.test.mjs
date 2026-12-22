@@ -50,6 +50,15 @@ function importGauge({watts, subscribedKva, usage, phase, phases, config = {}}) 
   return markup.slice(start, markup.indexOf('<div class="tile gauge-tile export'));
 }
 
+function exportGauge({watts, config = {}}) {
+  const card = new Card();
+  card._hass = {states: {'sensor.wifitic_puissance_injectee_sur_le_reseau': {state: String(watts), attributes: {}}}};
+  card.setConfig({power_display: 'gauges', show_graph: false, ...config});
+  const markup = card.shadowRoot.innerHTML;
+  const start = markup.indexOf('<div class="tile gauge-tile export');
+  return markup.slice(start, markup.indexOf('</div></div>', start) + 12);
+}
+
 const plain = (text) => text.replace(/\s/g, ' ');  // fr-FR uses narrow no-break spaces
 
 // ------------------------------------------------------------------ scale
