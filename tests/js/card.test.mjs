@@ -103,7 +103,7 @@ test('automatic subscription scale keeps the gradient clear and marks 100 %', ()
   const tile = importGauge({watts: 5000, subscribedKva: 9});
   assert.match(tile, /class="limit-tick"/);
   assert.doesNotMatch(tile, /tolerated-zone|cut-zone|class="limit-zone"/);
-  assert.match(tile, /stroke="url\\(#gauge-gradient-import\\)"/);
+  assert.match(tile, /stroke="url\(#gauge-gradient-import\)"/);
   assert.doesNotMatch(tile, /gauge-tile import over/);
   assert.match(plain(tile), /Souscrit : 9 kVA</);
   assert.match(plain(tile), /class="gauge-number">5 000</);
@@ -149,7 +149,7 @@ test('three-phase: a phase past 130 % may cut', () => {
 
 test('three-phase automatic scale keeps the same clear gradient and all three phase rings', () => {
   const tile = importGauge({watts: 4000, subscribedKva: 9, usage: 116.7, phase: 3, phases: [13.5, 18.7, 116.7]});
-  assert.match(tile, /stroke="url\\(#gauge-gradient-import\\)"/);
+  assert.match(tile, /stroke="url\(#gauge-gradient-import\)"/);
   assert.match(tile, /class="limit-tick"/);
   assert.doesNotMatch(tile, /tolerated-zone|cut-zone|class="limit-zone"/);
   for (const n of [1, 2, 3]) assert.match(tile, new RegExp(`<g class="phase-${n}" data-usage="`));
