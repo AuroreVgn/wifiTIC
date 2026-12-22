@@ -77,6 +77,14 @@ test('without a subscription, or for export, 6000 W as before', () => {
 
 // ----------------------------------------------------- single-phase gauge
 
+test('the gauge uses one continuous horizontal gradient across the full arc', () => {
+  const tile = importGauge({watts: 5000, subscribedKva: 9});
+  assert.match(tile, /<linearGradient id="gauge-gradient-import" gradientUnits="userSpaceOnUse" x1="20\\.20" y1="83\\.00" x2="99\\.80" y2="83\\.00">/);
+  assert.match(tile, /<stop offset="0%" stop-color="#45b8a5"\/><stop offset="50%" stop-color="#d3ac37"\/><stop offset="100%" stop-color="#bc2763"\/>/);
+  assert.match(tile, /<path d="M 20\\.20 83\\.00 A 46 46 0 1 1 99\\.80 83\\.00" fill="none" stroke="url\\(#gauge-gradient-import\\)" stroke-width="9" stroke-linecap="round"\/>/);
+  assert.doesNotMatch(tile, /gauge-gradient" stroke=/);
+});
+
 test('a tick marks the subscription, followed by the tolerated and cut zones', () => {
   const tile = importGauge({watts: 5000, subscribedKva: 9});
   assert.match(tile, /class="limit-tick"/);
