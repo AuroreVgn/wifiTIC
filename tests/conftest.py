@@ -7,6 +7,17 @@ import json
 from unittest.mock import Mock
 
 import pytest
+
+# pytest-homeassistant still patches this legacy Bluetooth helper in its
+# mock_bluetooth_adapters fixture, although current habluetooth no longer
+# exposes it. WiFiTIC does not use Bluetooth; keep the HA fixture operational.
+import habluetooth.util as habluetooth_util
+
+if not hasattr(habluetooth_util, "recover_adapter"):
+    def _recover_adapter_compat(*args, **kwargs) -> None:
+        """Compatibility placeholder for pytest-homeassistant's legacy patch."""
+
+    habluetooth_util.recover_adapter = _recover_adapter_compat
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
