@@ -258,14 +258,12 @@ class WiFiTICEnergyCard extends HTMLElement {
       // Flat caps, except at the end of the arc: a round start would bulge
       // back past the tick.
       const arc=(from,to,cls,color,r=46,width=9,cap='butt',extra='')=>{const a=polar(from,r),b=polar(to,r);return `<path class="${cls}" d="M ${a.x.toFixed(2)} ${a.y.toFixed(2)} A ${r} ${r} 0 ${to-from>180?1:0} 1 ${b.x.toFixed(2)} ${b.y.toFixed(2)}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="${cap}"${extra}/>`;};
-      // Past the subscription the arc shows the meter's zones: the gradient
-      // alone fades back to yellow there and would look harmless.
+      // Keep only the subscription marker over the gradient. The overload
+      // zones remain available through the text and phase rings, without
+      // painting over the continuous outer arc.
       const tick=limit===null?'':(()=>{
-        const at=angleOf(limit),cut=angleOf(limit*TOLERATED_USAGE/100),a=polar(at,39),b=polar(at,53);
-        return arc(at,cut,'limit-zone tolerated-zone','var(--warning-color,#ffa600)')
-          +arc(cut,390,'limit-zone cut-zone','var(--error-color,#db4437)')
-          +`<circle class="limit-zone" cx="${end.x.toFixed(2)}" cy="${end.y.toFixed(2)}" r="4.5" fill="var(--error-color,#db4437)"/>`
-          +`<line class="limit-tick" x1="${a.x.toFixed(2)}" y1="${a.y.toFixed(2)}" x2="${b.x.toFixed(2)}" y2="${b.y.toFixed(2)}" stroke="var(--primary-text-color)" stroke-width="2" stroke-linecap="round"/>`;
+        const at=angleOf(limit),a=polar(at,39),b=polar(at,53);
+        return `<line class="limit-tick" x1="${a.x.toFixed(2)}" y1="${a.y.toFixed(2)}" x2="${b.x.toFixed(2)}" y2="${b.y.toFixed(2)}" stroke="var(--primary-text-color)" stroke-width="2" stroke-linecap="round"/>`;
       })();
       const subscribed=num(this.number('subscribed_power'));
       const range=limit===null
