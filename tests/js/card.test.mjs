@@ -235,6 +235,37 @@ test('tiles: nothing new without a subscription', () => {
   assert.doesNotMatch(renderCard({[ESTIMATED]: 4000, [APPARENT]: 4210}), /class="usage-line"/);
 });
 
+test('disabled supplier entities are omitted from diagnostics', () => {
+  const card = new Card();
+  card._hass = {states: {
+    'sensor.wifitic_profil_tarifaire_fournisseur_aujourdhui': {state: 'HC', attributes: {}},
+    'sensor.wifitic_profil_tarifaire_fournisseur_demain': {state: 'HP', attributes: {}},
+    'sensor.wifitic_contrat_electrique': {state: 'Zen Flex', attributes: {}},
+  }};
+  card.setConfig({
+    show_graph: false,
+    disabled_entities: ['supplier_today', 'supplier_tomorrow'],
+  });
+  const markup = plain(card.shadowRoot.innerHTML);
+  assert.doesNotMatch(markup, /Période fournisseur actuelle/);
+  assert.doesNotMatch(markup, /Période fournisseur demain/);
+  assert.match(markup, /Contrat/);
+});
+
+test('disabled tariff period and indexes do not leave empty display sections', () => {
+  const card = new Card();
+  card._hass = {states: {
+    'sensor.wifitic_periode_tarifaire': {state: 'Heures pleines', attributes: {}},
+    'sensor.wifitic_index_energie_soutiree_heures_creuses_jour_normal': {
+      state: '1234', attributes: {tariff_index: 1, friendly_name: 'Index heures creuses'},
+    },
+  }};
+  card.setConfig({show_graph: false, disabled_entities: ['tariff_period', 'index_1']});
+  const markup = plain(card.shadowRoot.innerHTML);
+  assert.doesNotMatch(markup, /class="pill"/);
+  assert.doesNotMatch(markup, /Index tarifaires/);
+});
+
 // ---------------------------------------------------------- entity lookup
 
 test('lookup by name: the total wins over the per-phase sensors', () => {
